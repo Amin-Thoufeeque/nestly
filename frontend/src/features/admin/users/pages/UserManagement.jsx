@@ -1,11 +1,15 @@
-
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
 import { AdminNavbar } from "../../components/AdminNavbar";
 import UsersTable from "../components/UsersTable";
-import { getAdminUsers } from "../api/adminApi";
 import UserPagination from "../components/UserPagination";
 import UserFilters from "../components/UserFilters";
+import { getAdminUsers } from "../api/adminApi";
+
 // ============================================================
 // CONSTANTS
 // ============================================================
@@ -13,7 +17,6 @@ import UserFilters from "../components/UserFilters";
 const PAGE_SIZE_OPTIONS = [6, 10, 20, 50];
 
 
-// Generate pagination numbers
 function getPageNumbers(page, totalPages) {
   if (totalPages <= 5) {
     return Array.from(
@@ -23,7 +26,13 @@ function getPageNumbers(page, totalPages) {
   }
 
   if (page <= 3) {
-    return [1, 2, 3, "...", totalPages];
+    return [
+      1,
+      2,
+      3,
+      "...",
+      totalPages,
+    ];
   }
 
   if (page >= totalPages - 2) {
@@ -47,81 +56,92 @@ function getPageNumbers(page, totalPages) {
 }
 
 // ============================================================
-// COMPONENT 2: PAGE HEADER
+// PAGE HEADER
 // ============================================================
 
 function UserManagementHeader() {
   return (
-    <div className="mb-7">
+    <div className="mb-5 sm:mb-7">
 
-      {/* Breadcrumb */}
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-[10px] font-bold tracking-widest text-[#c9b4a6]">
-        <span>SANCTUARY CENTRAL COMMAND</span>
-        <span>/</span>
-        <span>DIRECTORY</span>
-        <span>/</span>
-        <span className="text-[#ffb77f]">
-          USER & OWNER MANAGEMENT
-        </span>
-      </div>
-
-      <h1 className="text-3xl font-semibold tracking-tight text-[#dce6e1] sm:text-[38px]">
+      {/* Heading */}
+      <h1 className="text-2xl font-semibold tracking-tight text-[#dce6e1] sm:text-3xl md:text-[38px]">
         User & Owner Management
       </h1>
 
-      <p className="mt-1 max-w-[680px] text-sm leading-6 text-[#c1b2a7] sm:text-base">
-        Directory of registered guests, property hosts, identity audit
-        states, and platform access controls across Scandinavian sanctuaries.
+      {/* Description */}
+      <p className="mt-2 max-w-[680px] text-xs leading-5 text-[#c1b2a7] sm:text-sm sm:leading-6 md:text-base">
+        Directory of registered guests, property
+        hosts, identity audit states, and platform
+        access controls.
       </p>
 
     </div>
   );
 }
 
+// ============================================================
+// MAIN PAGE
+// ============================================================
 
 export default function UserManagement({
   onViewUser,
   onToggleBlockUser,
 }) {
-  // ----------------------------------------------------------
-  // STATE MANAGEMENT
-  // ----------------------------------------------------------
+  // ==========================================================
+  // STATE
+  // ==========================================================
 
   const [users, setUsers] = useState([]);
 
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] =
+    useState("");
 
-  const [role, setRole] = useState("");
-  const [status, setStatus] = useState("");
+  const [search, setSearch] =
+    useState("");
 
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(6);
+  const [role, setRole] =
+    useState("");
 
-  const [count, setCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [status, setStatus] =
+    useState("");
 
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [page, setPage] =
+    useState(1);
 
-  // ----------------------------------------------------------
+  const [pageSize, setPageSize] =
+    useState(6);
+
+  const [count, setCount] =
+    useState(0);
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [error, setError] =
+    useState("");
+
+  const [refreshKey, setRefreshKey] =
+    useState(0);
+
+  // ==========================================================
   // DEBOUNCED SEARCH
-  // Wait 350ms after typing before searching
-  // ----------------------------------------------------------
+  // ==========================================================
 
   useEffect(() => {
     const timeout = setTimeout(() => {
-      setSearch(searchInput.trim());
+      const trimmedSearch =
+        searchInput.trim();
+
+      setSearch(trimmedSearch);
       setPage(1);
     }, 350);
 
     return () => clearTimeout(timeout);
   }, [searchInput]);
 
-  // ----------------------------------------------------------
-  // FETCH USERS FROM DJANGO API
-  // Runs when search, filters or pagination changes
-  // ----------------------------------------------------------
+  // ==========================================================
+  // FETCH USERS
+  // ==========================================================
 
   useEffect(() => {
     let isCurrentRequest = true;
@@ -139,14 +159,17 @@ export default function UserManagement({
           search: search || undefined,
         });
 
-        // Ignore outdated requests
-        if (!isCurrentRequest) return;
+        if (!isCurrentRequest) {
+          return;
+        }
 
         setUsers(data.results || []);
         setCount(data.count || 0);
 
       } catch (err) {
-        if (!isCurrentRequest) return;
+        if (!isCurrentRequest) {
+          return;
+        }
 
         setError(
           err.response?.data?.detail ||
@@ -167,52 +190,89 @@ export default function UserManagement({
       isCurrentRequest = false;
     };
 
-  }, [page, pageSize, role, status, search, refreshKey]);
+  }, [
+    page,
+    pageSize,
+    role,
+    status,
+    search,
+    refreshKey,
+  ]);
 
-  // ----------------------------------------------------------
-  // PAGINATION CALCULATIONS
-  // ----------------------------------------------------------
+  // ==========================================================
+  // PAGINATION
+  // ==========================================================
 
   const totalPages = Math.max(
     1,
     Math.ceil(count / pageSize)
   );
 
-  const firstItem =
-    count === 0 ? 0 : (page - 1) * pageSize + 1;
+  /*
+   * If filters reduce the number of pages,
+   * automatically move back to the last valid page.
+   */
+  useEffect(() => {
+    if (
+      page > totalPages &&
+      totalPages > 0
+    ) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
 
-  const lastItem = Math.min(page * pageSize, count);
+  const firstItem =
+    count === 0
+      ? 0
+      : (page - 1) * pageSize + 1;
+
+  const lastItem = Math.min(
+    page * pageSize,
+    count
+  );
 
   const pageNumbers = useMemo(
-    () => getPageNumbers(page, totalPages),
+    () =>
+      getPageNumbers(
+        page,
+        totalPages
+      ),
     [page, totalPages]
   );
 
-  // ----------------------------------------------------------
-  // EVENT HANDLERS
-  // ----------------------------------------------------------
+  // ==========================================================
+  // RETRY
+  // ==========================================================
 
-  // Retry API request
   const handleRetry = () => {
-    setRefreshKey((prev) => prev + 1);
+    setRefreshKey(
+      (previous) => previous + 1
+    );
   };
 
-  // ----------------------------------------------------------
-  // PAGE UI
-  // ----------------------------------------------------------
+  // ==========================================================
+  // RENDER
+  // ==========================================================
 
   return (
-    <div className="min-h-screen bg-[#091512] text-[#d8e2dd]">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#091512] text-[#d8e2dd]">
 
-      {/* Admin navigation */}
+      {/* ======================================================
+          NAVBAR
+      ====================================================== */}
+
       <AdminNavbar />
 
-      <main className="mx-auto w-full max-w-[1440px] px-5 pb-12 pt-10 sm:px-8 lg:px-12">
+      {/* ======================================================
+          MAIN CONTENT
+      ====================================================== */}
 
-        {/* Page heading */}
+      <main className="mx-auto w-full max-w-[1440px] px-3 pb-8 pt-6 sm:px-5 sm:pb-12 sm:pt-8 md:px-8 lg:px-12">
+
+        {/* Header */}
         <UserManagementHeader />
 
-        {/* Search and filters */}
+        {/* Filters */}
         <UserFilters
           searchInput={searchInput}
           setSearchInput={setSearchInput}
@@ -223,14 +283,16 @@ export default function UserManagement({
           setPage={setPage}
         />
 
-        {/* Users table */}
+        {/* Table */}
         <UsersTable
           users={users}
           loading={loading}
           error={error}
           onRetry={handleRetry}
           onViewUser={onViewUser}
-          onToggleBlockUser={onToggleBlockUser}
+          onToggleBlockUser={
+            onToggleBlockUser
+          }
         />
 
         {/* Pagination */}
@@ -241,7 +303,9 @@ export default function UserManagement({
           page={page}
           pageSize={pageSize}
           setPageSize={setPageSize}
-          pageSizeOptions={PAGE_SIZE_OPTIONS}
+          pageSizeOptions={
+            PAGE_SIZE_OPTIONS
+          }
           totalPages={totalPages}
           pageNumbers={pageNumbers}
           loading={loading}
