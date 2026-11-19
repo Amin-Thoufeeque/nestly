@@ -1,0 +1,34 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-grotesk: "Space Grotesk", sans-serif;
+
+  --color-nestly-bg: #0a1513;
+  --color-nestly-surface: #131e1c;
+  --color-nestly-primary: #e08337;
+  --color-nestly-amber: #ffb783;
+  --color-nestly-text: #d9e5e1;
+  --color-nestly-muted: #dac2b3;
+  --color-nestly-green: #1b3b36;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  background: #0a1513;
+}
+
+button,
+input {
+  font: inherit;
+}
