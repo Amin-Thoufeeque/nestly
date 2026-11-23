@@ -3,6 +3,7 @@ from django.utils import timezone
 from rest_framework import generics
 from rest_framework.permissions import IsAdminUser
 from rest_framework.exceptions import ValidationError, NotFound
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from django.core import signing
 from django.contrib.auth.password_validation import validate_password
@@ -31,7 +32,8 @@ from .serializers import (
     ForgotPasswordSerializer,
     VerifyPasswordResetOTPSerializer,
     ResetPasswordSerializer,
-    AdminUserStatusSerializer
+    AdminUserStatusSerializer,
+    CustomTokenRefreshSerializer
 )
 
 from .services.otp_services import (
@@ -206,6 +208,10 @@ class LoginView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class CustomTokenRefreshView(TokenRefreshView):
+    serializer_class = CustomTokenRefreshSerializer
 
 
 class UserProfileView(RetrieveAPIView):

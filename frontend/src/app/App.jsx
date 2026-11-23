@@ -6,28 +6,30 @@ import VerifyEmail from "../features/auth/pages/VerifyEmailPage";
 import UserManagement from "../features/admin/users/pages/UserManagement";
 import ForgotPassword from "../features/auth/pages/ForgotPassword";
 import ResetPassword from "../features/auth/pages/ResetPassword";
-import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { initializeAuth } from "../infrastructure/api/axios";
 import HomePage from "../features/guest/home/pages/Home";
 
-function AuthListener() {
-  const navigate = useNavigate();
+function App() {
+  const [authInitialized, setAuthInitialized] =
+    useState(false);
 
   useEffect(() => {
-    const handleLogout = () => {
-      navigate("/login", { replace: true });
-    };
+    async function initialize() {
+      await initializeAuth();
+      setAuthInitialized(true);
+    }
 
-    window.addEventListener("auth:logout", handleLogout);
+    initialize();
+  }, []);
 
-    return () => {
-      window.removeEventListener("auth:logout", handleLogout);
-    };
-  }, [navigate]);
-
-  return null;
-}
-function App() {
+  if (!authInitialized) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#091512] text-[#d8e2dd]">
+        <p>Loading session...</p>
+      </div>
+    );
+  }
   return (
     <BrowserRouter>
       <Routes>

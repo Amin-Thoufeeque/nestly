@@ -3,6 +3,8 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from .models import User, UserRole
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
 
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
@@ -119,6 +121,34 @@ class UserLoginSerializer(serializers.Serializer):
 
         attrs["user"] = user
         return attrs
+
+
+class CustomTokenRefreshSerializer(TokenRefreshSerializer):
+
+    def validate(self, attrs):
+        refresh_token = attrs.get("refresh")
+
+        # Decode refresh token
+        token = RefreshToken(refresh_token)
+
+        # Get user ID from token
+        user_id = token.get("user_id")
+
+        # Retrieve user
+        user = User.objects.filter(id=user_id).first()
+
+        # Reject if user doesn't exist or is inactive/blocked
+        if (
+            not user
+            or not user.is_active
+            or user.is_blocked
+        ):
+            raise serializers.ValidationError(
+                "Your account is inactive or blocked."
+            )
+
+        # Continue with standard SimpleJWT refresh process
+        return super().validate(attrs)
 
 
 class UserSerializer(serializers.ModelSerializer):

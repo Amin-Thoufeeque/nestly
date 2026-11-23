@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import RegisterView, LoginView, UserProfileView, VerifyEmailView, ResendOTPView, AdminUserListView, ForgotPasswordView, VerifyPasswordResetOTPView, ResetPasswordView, AdminUserStatusView
+from .views import RegisterView, LoginView, UserProfileView, VerifyEmailView, ResendOTPView, AdminUserListView, ForgotPasswordView, VerifyPasswordResetOTPView, ResetPasswordView, AdminUserStatusView, CustomTokenRefreshView
 
 urlpatterns = [
     path("auth/register/", RegisterView.as_view(), name="register"),
@@ -31,5 +31,10 @@ urlpatterns = [
         "admin/users/<int:user_id>/status/",
         AdminUserStatusView.as_view(),
         name="admin-user-status"
+    ),
+    path(
+        "auth/token/refresh/",
+        CustomTokenRefreshView.as_view(),
+        name="token-refresh",
     ),
 ]
