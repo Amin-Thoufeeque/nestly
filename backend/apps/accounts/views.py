@@ -1,8 +1,8 @@
 from django.db.models import Q
-
+from django.utils import timezone
 from rest_framework import generics
 from rest_framework.permissions import IsAdminUser
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import ValidationError, NotFound
 
 from django.core import signing
 from django.contrib.auth.password_validation import validate_password
@@ -21,7 +21,7 @@ from rest_framework.generics import RetrieveAPIView
 
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import OTPPurpose,User
+from .models import OTPPurpose, User
 from .serializers import (
     UserRegistrationSerializer,
     UserLoginSerializer,
@@ -30,7 +30,8 @@ from .serializers import (
     ResendOTPSerializer,
     ForgotPasswordSerializer,
     VerifyPasswordResetOTPSerializer,
-    ResetPasswordSerializer
+    ResetPasswordSerializer,
+    AdminUserStatusSerializer
 )
 
 from .services.otp_services import (
@@ -186,7 +187,7 @@ class LoginView(APIView):
                         "Please verify your email before logging in. "
                     ),
                     "email": user.email,
-                    
+
                 },
                 status=status.HTTP_200_OK,
             )
@@ -272,71 +273,6 @@ class ResendOTPView(APIView):
         )
 
 
-
-
-class AdminUserListView(generics.ListAPIView):
-    serializer_class = AdminUserListSerializer
-    permission_classes = [IsAdminUser]
-    pagination_class = AdminUserPagination
-
-    def get_queryset(self):
-        queryset = User.objects.filter(
-            role__in=[UserRole.GUEST, UserRole.OWNER]
-        ).order_by("-created_at")
-
-        # Filter by role
-        role = self.request.query_params.get("role")
-
-        if role:
-            role = role.upper()
-
-            if role not in [UserRole.GUEST, UserRole.OWNER]:
-                raise ValidationError({
-                    "role": "Choose either GUEST or OWNER."
-                })
-
-            queryset = queryset.filter(role=role)
-
-        # Filter by account status
-        account_status = self.request.query_params.get("status")
-
-        if account_status:
-            account_status = account_status.upper()
-
-            if account_status == "ACTIVE":
-                queryset = queryset.filter(
-                    is_active=True,
-                    blocked_at__isnull=True
-                )
-
-            elif account_status == "BLOCKED":
-                queryset = queryset.filter(
-                    blocked_at__isnull=False
-                )
-
-            elif account_status == "INACTIVE":
-                queryset = queryset.filter(
-                    is_active=False,
-                    blocked_at__isnull=True
-                )
-
-            else:
-                raise ValidationError({
-                    "status": "Choose ACTIVE, BLOCKED or INACTIVE."
-                })
-
-        # Search by name, email or phone
-        search = self.request.query_params.get("search")
-
-        if search:
-            queryset = queryset.filter(
-                Q(name__icontains=search)
-                | Q(email__icontains=search)
-                | Q(phone__icontains=search)
-            )
-
-        return queryset
-
 class ForgotPasswordView(APIView):
     permission_classes = [AllowAny]
 
@@ -375,6 +311,7 @@ class ForgotPasswordView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
 
 class VerifyPasswordResetOTPView(APIView):
     permission_classes = [AllowAny]
@@ -494,6 +431,7 @@ class VerifyPasswordResetOTPView(APIView):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
+
 class ResetPasswordView(APIView):
     permission_classes = [AllowAny]
 
@@ -577,3 +515,149 @@ class ResetPasswordView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+# admin
+
+
+class AdminUserListView(generics.ListAPIView):
+    serializer_class = AdminUserListSerializer
+    permission_classes = [IsAdminUser]
+    pagination_class = AdminUserPagination
+
+    def get_queryset(self):
+        queryset = User.objects.filter(
+            role__in=[UserRole.GUEST, UserRole.OWNER]
+        ).order_by("-created_at")
+
+        # Filter by role
+        role = self.request.query_params.get("role")
+
+        if role:
+            role = role.upper()
+
+            if role not in [UserRole.GUEST, UserRole.OWNER]:
+                raise ValidationError({
+                    "role": "Choose either GUEST or OWNER."
+                })
+
+            queryset = queryset.filter(role=role)
+
+        # Filter by account status
+        account_status = self.request.query_params.get("status")
+
+        if account_status:
+            account_status = account_status.upper()
+
+            if account_status == "ACTIVE":
+                queryset = queryset.filter(
+                    is_active=True,
+                    blocked_at__isnull=True
+                )
+
+            elif account_status == "BLOCKED":
+                queryset = queryset.filter(
+                    blocked_at__isnull=False
+                )
+
+            elif account_status == "INACTIVE":
+                queryset = queryset.filter(
+                    is_active=False,
+                    blocked_at__isnull=True
+                )
+
+            else:
+                raise ValidationError({
+                    "status": "Choose ACTIVE, BLOCKED or INACTIVE."
+                })
+
+        # Search by name, email or phone
+        search = self.request.query_params.get("search")
+
+        if search:
+            queryset = queryset.filter(
+                Q(name__icontains=search)
+                | Q(email__icontains=search)
+                | Q(phone__icontains=search)
+            )
+
+        return queryset
+
+
+class AdminUserStatusView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, user_id):
+
+        serializer = AdminUserStatusSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        action = serializer.validated_data["action"]
+
+        # Only Guest and Owner accounts can be managed here.
+        user = User.objects.filter(
+            id=user_id,
+            role__in=[UserRole.GUEST, UserRole.OWNER]
+        ).first()
+
+        if not user:
+            raise NotFound("User not found.")
+
+        with transaction.atomic():
+
+            # Lock the row while changing account status.
+            user = User.objects.select_for_update().get(
+                id=user.id
+            )
+
+            if action == "BLOCK":
+
+                if user.blocked_at is not None:
+                    return Response(
+                        {
+                            "message": "User is already blocked.",
+                            "status": "BLOCKED"
+                        },
+                        status=status.HTTP_200_OK
+                    )
+
+                user.blocked_at = timezone.now()
+
+                user.save(
+                    update_fields=["blocked_at", "updated_at"]
+                )
+
+                return Response(
+                    {
+                        "message": "User blocked successfully.",
+                        "status": "BLOCKED"
+                    },
+                    status=status.HTTP_200_OK
+                )
+
+            elif action == "UNBLOCK":
+
+                if user.blocked_at is None:
+                    return Response(
+                        {
+                            "message": "User is not blocked.",
+                            "status": "ACTIVE"
+                        },
+                        status=status.HTTP_200_OK
+                    )
+
+                user.blocked_at = None
+
+                user.save(
+                    update_fields=["blocked_at", "updated_at"]
+                )
+
+                return Response(
+                    {
+                        "message": "User unblocked successfully.",
+                        "status": "ACTIVE"
+                    },
+                    status=status.HTTP_200_OK
+                )

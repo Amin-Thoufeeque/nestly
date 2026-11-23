@@ -196,7 +196,7 @@ export default function LoginPage() {
 
           case "OWNER":
           case "GUEST":
-            navigate("/", { replace: true });
+            navigate("/home", { replace: true });
             break;
 
           default:

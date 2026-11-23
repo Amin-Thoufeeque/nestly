@@ -8,7 +8,11 @@ import { AdminNavbar } from "../../components/AdminNavbar";
 import UsersTable from "../components/UsersTable";
 import UserPagination from "../components/UserPagination";
 import UserFilters from "../components/UserFilters";
-import { getAdminUsers } from "../api/adminApi";
+
+import {
+  getAdminUsers,
+  updateAdminUserStatus,
+} from "../api/adminApi";
 
 // ============================================================
 // CONSTANTS
@@ -16,6 +20,9 @@ import { getAdminUsers } from "../api/adminApi";
 
 const PAGE_SIZE_OPTIONS = [6, 10, 20, 50];
 
+// ============================================================
+// PAGINATION HELPER
+// ============================================================
 
 function getPageNumbers(page, totalPages) {
   if (totalPages <= 5) {
@@ -85,8 +92,8 @@ function UserManagementHeader() {
 
 export default function UserManagement({
   onViewUser,
-  onToggleBlockUser,
 }) {
+
   // ==========================================================
   // STATE
   // ==========================================================
@@ -129,8 +136,7 @@ export default function UserManagement({
 
   useEffect(() => {
     const timeout = setTimeout(() => {
-      const trimmedSearch =
-        searchInput.trim();
+      const trimmedSearch = searchInput.trim();
 
       setSearch(trimmedSearch);
       setPage(1);
@@ -200,6 +206,57 @@ export default function UserManagement({
   ]);
 
   // ==========================================================
+  // BLOCK / UNBLOCK USER
+  // ==========================================================
+
+  const handleToggleBlockUser = async (user) => {
+    const isBlocked = user.status === "BLOCKED";
+
+    const action = isBlocked
+      ? "UNBLOCK"
+      : "BLOCK";
+
+    try {
+      // Call backend API
+      const response = await updateAdminUserStatus(
+        user.id,
+        action
+      );
+
+      // Update local UI after successful API response
+      setUsers((prevUsers) =>
+        prevUsers.map((currentUser) =>
+          currentUser.id === user.id
+            ? {
+              ...currentUser,
+              status:
+                action === "BLOCK"
+                  ? "BLOCKED"
+                  : "ACTIVE",
+            }
+            : currentUser
+        )
+      );
+
+      // Success message in console
+      console.log(response.message);
+
+    } catch (err) {
+      console.error(
+        "Failed to update user status:",
+        err
+      );
+
+      const errorMessage =
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        "Failed to update user status.";
+
+      console.error(errorMessage);
+    }
+  };
+
+  // ==========================================================
   // PAGINATION
   // ==========================================================
 
@@ -208,10 +265,8 @@ export default function UserManagement({
     Math.ceil(count / pageSize)
   );
 
-  /*
-   * If filters reduce the number of pages,
-   * automatically move back to the last valid page.
-   */
+  // Automatically move to last valid page
+  // when filtering reduces the number of pages.
   useEffect(() => {
     if (
       page > totalPages &&
@@ -272,7 +327,10 @@ export default function UserManagement({
         {/* Header */}
         <UserManagementHeader />
 
-        {/* Filters */}
+        {/* ==================================================
+            FILTERS
+        ================================================== */}
+
         <UserFilters
           searchInput={searchInput}
           setSearchInput={setSearchInput}
@@ -283,19 +341,23 @@ export default function UserManagement({
           setPage={setPage}
         />
 
-        {/* Table */}
+        {/* ==================================================
+            USERS TABLE
+        ================================================== */}
+
         <UsersTable
           users={users}
           loading={loading}
           error={error}
           onRetry={handleRetry}
           onViewUser={onViewUser}
-          onToggleBlockUser={
-            onToggleBlockUser
-          }
+          onToggleBlockUser={handleToggleBlockUser}
         />
 
-        {/* Pagination */}
+        {/* ==================================================
+            PAGINATION
+        ================================================== */}
+
         <UserPagination
           count={count}
           firstItem={firstItem}
@@ -303,9 +365,7 @@ export default function UserManagement({
           page={page}
           pageSize={pageSize}
           setPageSize={setPageSize}
-          pageSizeOptions={
-            PAGE_SIZE_OPTIONS
-          }
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
           totalPages={totalPages}
           pageNumbers={pageNumbers}
           loading={loading}

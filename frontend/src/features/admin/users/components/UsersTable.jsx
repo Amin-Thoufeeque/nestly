@@ -53,9 +53,8 @@ function getInitials(name = "") {
 function UserAvatar({ name, index }) {
   return (
     <div
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-medium ${
-        AVATAR_COLORS[index % AVATAR_COLORS.length]
-      }`}
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-medium ${AVATAR_COLORS[index % AVATAR_COLORS.length]
+        }`}
     >
       {getInitials(name)}
     </div>
@@ -81,14 +80,12 @@ function StatusBadge({ status }) {
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-semibold ${
-        styles[status] || "bg-gray-700 text-gray-300"
-      }`}
+      className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-semibold ${styles[status] || "bg-gray-700 text-gray-300"
+        }`}
     >
       <span
-        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-          dots[status] || "bg-gray-400"
-        }`}
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${dots[status] || "bg-gray-400"
+          }`}
       />
 
       {status || "UNKNOWN"}
@@ -105,18 +102,16 @@ function RoleBadge({ role }) {
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-semibold ${
-        isOwner
+      className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-semibold ${isOwner
           ? "bg-[#45382a] text-[#f4bd8c]"
           : "bg-[#203b36] text-[#a9d0c5]"
-      }`}
+        }`}
     >
       <span
-        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-          isOwner
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${isOwner
             ? "bg-[#f4bd8c]"
             : "bg-[#a9d0c5]"
-        }`}
+          }`}
       />
 
       {role}
@@ -164,11 +159,10 @@ function UserActions({
       <button
         type="button"
         onClick={handleBlock}
-        className={`rounded-full px-3 py-2 text-xs font-medium transition sm:px-4 ${
-          isBlocked
+        className={`rounded-full px-3 py-2 text-xs font-medium transition sm:px-4 ${isBlocked
             ? "bg-[#24413a] text-[#b6d4c9] hover:bg-[#2e5147]"
             : "bg-[#202e29] text-[#f0a49a] hover:bg-[#3b2928]"
-        }`}
+          }`}
       >
         {isBlocked ? "Unblock" : "Block"}
       </button>

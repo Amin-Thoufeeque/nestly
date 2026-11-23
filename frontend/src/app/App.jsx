@@ -8,6 +8,7 @@ import ForgotPassword from "../features/auth/pages/ForgotPassword";
 import ResetPassword from "../features/auth/pages/ResetPassword";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import HomePage from "../features/guest/home/pages/Home";
 
 function AuthListener() {
   const navigate = useNavigate();
@@ -37,6 +38,7 @@ function App() {
         <Route path="/admin" element={<UserManagement />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/home" element={<HomePage />} />
       </Routes>
     </BrowserRouter>
   );

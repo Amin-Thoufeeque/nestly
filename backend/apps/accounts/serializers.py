@@ -90,7 +90,6 @@ class UserEmailVerificationSerializer(serializers.Serializer):
         return value.strip().lower()
 
 
-
 class UserLoginSerializer(serializers.Serializer):
     email = serializers.EmailField()
 
@@ -120,7 +119,6 @@ class UserLoginSerializer(serializers.Serializer):
 
         attrs["user"] = user
         return attrs
-
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -156,6 +154,7 @@ class ResendOTPSerializer(serializers.Serializer):
     def validate_email(self, value):
         return value.strip().lower()
 
+
 class AdminUserListSerializer(serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     is_verified_owner = serializers.SerializerMethodField()
@@ -190,11 +189,19 @@ class AdminUserListSerializer(serializers.ModelSerializer):
         return False
 
 
+class AdminUserStatusSerializer(serializers.Serializer):
+
+    action = serializers.ChoiceField(
+        choices=["BLOCK", "UNBLOCK"]
+    )
+
+
 class ForgotPasswordSerializer(serializers.Serializer):
     email = serializers.EmailField()
 
     def validate_email(self, value):
         return value.strip().lower()
+
 
 class VerifyPasswordResetOTPSerializer(serializers.Serializer):
     email = serializers.EmailField()
@@ -208,6 +215,7 @@ class VerifyPasswordResetOTPSerializer(serializers.Serializer):
             raise serializers.ValidationError("OTP must contain only digits.")
 
         return value
+
 
 class ResetPasswordSerializer(serializers.Serializer):
     reset_token = serializers.CharField(write_only=True)

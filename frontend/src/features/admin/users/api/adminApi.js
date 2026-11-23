@@ -1,7 +1,7 @@
 
 import api from "../../../../infrastructure/api/axios";
 
-const ADMIN_USERS_ENDPOINT = "/api/auth/admin/users/";
+const ADMIN_USERS_ENDPOINT = "/api/admin/users/";
 
 /**
  * Get paginated users with optional filters.
@@ -52,22 +52,15 @@ export const getAdminUserById = async (userId) => {
 };
 
 /**
- * Block a user.
+ * Update a user's account status (block or unblock).
+ *
+ * @param {number|string} userId
+ * @param {"BLOCK"|"UNBLOCK"} action
  */
-export const blockAdminUser = async (userId) => {
-  const response = await api.post(
-    `${ADMIN_USERS_ENDPOINT}${userId}/block/`
-  );
-
-  return response.data;
-};
-
-/**
- * Unblock a user.
- */
-export const unblockAdminUser = async (userId) => {
-  const response = await api.post(
-    `${ADMIN_USERS_ENDPOINT}${userId}/unblock/`
+export const updateAdminUserStatus = async (userId, action) => {
+  const response = await api.patch(
+    `${ADMIN_USERS_ENDPOINT}${userId}/status/`,
+    { action }
   );
 
   return response.data;
@@ -76,8 +69,7 @@ export const unblockAdminUser = async (userId) => {
 const adminApi = {
   getAdminUsers,
   getAdminUserById,
-  blockAdminUser,
-  unblockAdminUser,
+  updateAdminUserStatus
 };
 
 export default adminApi;
