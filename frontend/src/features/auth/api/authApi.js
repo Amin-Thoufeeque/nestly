@@ -18,3 +18,27 @@ export const loginUser = async (credentials) => {
 
   return response.data;
 };
+
+// Request password-reset OTP
+export const forgotPasswordApi = async (email) => {
+  const response = await api.post("api/auth/forgot-password/", {
+    email,
+  });
+
+  return response.data;
+};
+
+// Reset password
+export const resetPasswordApi = async (
+  resetToken,
+  password,
+  confirmPassword
+) => {
+  const response = await api.post("api/auth/reset-password/", {
+    reset_token: resetToken,
+    password,
+    confirm_password: confirmPassword,
+  });
+
+  return response.data;
+};

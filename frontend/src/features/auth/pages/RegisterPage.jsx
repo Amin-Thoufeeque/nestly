@@ -125,9 +125,8 @@ const RoleSelector = memo(function RoleSelector({ role, onChange }) {
       <button
         type="button"
         onClick={() => onChange("GUEST")}
-        className={`${ROLE_BASE} ${
-          role === "GUEST" ? ROLE_ACTIVE : ROLE_INACTIVE
-        }`}
+        className={`${ROLE_BASE} ${role === "GUEST" ? ROLE_ACTIVE : ROLE_INACTIVE
+          }`}
       >
         {BookIcon}
         Book spaces
@@ -136,9 +135,8 @@ const RoleSelector = memo(function RoleSelector({ role, onChange }) {
       <button
         type="button"
         onClick={() => onChange("OWNER")}
-        className={`${ROLE_BASE} ${
-          role === "OWNER" ? ROLE_ACTIVE : ROLE_INACTIVE
-        }`}
+        className={`${ROLE_BASE} ${role === "OWNER" ? ROLE_ACTIVE : ROLE_INACTIVE
+          }`}
       >
         {KeyIcon}
         List my property
@@ -382,9 +380,8 @@ export default function RegisterPage() {
           replace: true,
           state: {
             email,
-            resendAvailableInSeconds:
-              response?.resend_available_in_seconds ?? 60,
             fromRegistration: true,
+            resendAvailableInSeconds: 60,
           },
         });
       } catch (error) {
@@ -408,11 +405,11 @@ export default function RegisterPage() {
 
           setApiError(
             nonFieldError ||
-              (Object.keys(mappedErrors).length === 0
-                ? backendError?.message ||
-                  responseData?.detail ||
-                  "Unable to create your account. Please try again."
-                : "")
+            (Object.keys(mappedErrors).length === 0
+              ? backendError?.message ||
+              responseData?.detail ||
+              "Unable to create your account. Please try again."
+              : "")
           );
         } else {
           setApiError("Unable to connect to the server.");

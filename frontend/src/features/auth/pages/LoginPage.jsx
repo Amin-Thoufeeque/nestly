@@ -238,9 +238,9 @@ export default function LoginPage() {
         if (Object.keys(errors).length === 0) {
           setFormError(
             apiError?.message ||
-              responseData?.detail ||
-              err.message ||
-              "Unable to sign in. Please try again."
+            responseData?.detail ||
+            err.message ||
+            "Unable to sign in. Please try again."
           );
         }
       } finally {
@@ -264,8 +264,6 @@ export default function LoginPage() {
         state: {
           email: verificationEmail,
           fromLogin: true,
-          resendAvailableInSeconds:
-            data.resend_available_in_seconds ?? 60,
         },
       });
     } catch (err) {
@@ -273,7 +271,7 @@ export default function LoginPage() {
 
       setFormError(
         apiError?.message ||
-          "Unable to send verification code. Please try again."
+        "Unable to send verification code. Please try again."
       );
     } finally {
       setResending(false);

@@ -4,6 +4,8 @@ import LoginPage from "../features/auth/pages/LoginPage";
 import RegisterPage from "../features/auth/pages/RegisterPage";
 import VerifyEmail from "../features/auth/pages/VerifyEmailPage";
 import UserManagement from "../features/admin/users/pages/UserManagement";
+import ForgotPassword from "../features/auth/pages/ForgotPassword";
+import ResetPassword from "../features/auth/pages/ResetPassword";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -32,7 +34,9 @@ function App() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
-        <Route path="/admin" element={<UserManagement />}/>
+        <Route path="/admin" element={<UserManagement />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
       </Routes>
     </BrowserRouter>
   );

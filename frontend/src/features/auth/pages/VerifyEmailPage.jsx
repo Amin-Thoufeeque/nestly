@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import {
   useLocation,
@@ -11,6 +10,8 @@ import {
   resendOtpApi,
 } from "../api/verifyEmailApi";
 
+import { resendPasswordResetOtpApi, verifyPasswordResetOtpApi } from "../api/verifyEmailApi";
+
 import VerificationHeader from "../components/VerificationHeader";
 import OtpInput from "../components/OtpInput";
 import ResendOtp from "../components/ResendOtp";
@@ -22,12 +23,18 @@ const VerifyEmail = () => {
   const navigate = useNavigate();
 
   const verificationData = location.state || {};
+
   const email = verificationData.email;
 
   const fromRegistration = verificationData.fromRegistration;
   const fromLogin = verificationData.fromLogin;
+  const fromForgotPassword = verificationData.fromForgotPassword;
 
-  const [otp, setOtp] = useState(EMPTY_OTP);
+  // Determine verification mode
+  const isPasswordReset = Boolean(fromForgotPassword);
+
+  const [otp, setOtp] = useState([...EMPTY_OTP]);
+
   const [countdown, setCountdown] = useState(
     verificationData.resendAvailableInSeconds ?? 60
   );
@@ -69,8 +76,32 @@ const VerifyEmail = () => {
       setError("");
       setSuccess("");
 
-      const data = await verifyEmailApi(email, otpCode);
+      // Different API depending on the verification flow
+      const data = isPasswordReset
+        ? await verifyPasswordResetOtpApi(email, otpCode)
+        : await verifyEmailApi(email, otpCode);
 
+      // PASSWORD RESET FLOW
+      if (isPasswordReset) {
+        const resetToken = data.reset_token;
+
+        if (!resetToken) {
+          throw new Error("Reset token was not received.");
+        }
+
+        navigate("/reset-password", {
+          replace: true,
+          state: {
+            resetToken,
+            email,
+            fromOtpVerification: true,
+          },
+        });
+
+        return;
+      }
+
+      // REGISTRATION / LOGIN VERIFICATION FLOW
       setSuccess(data.message || "Email verified successfully.");
 
       navigate("/login", {
@@ -82,6 +113,7 @@ const VerifyEmail = () => {
     } catch (err) {
       const errorData = err.response?.data?.error;
 
+      // Already verified (normal email verification only)
       if (errorData?.code === "ALREADY_VERIFIED") {
         navigate("/login", {
           replace: true,
@@ -89,13 +121,15 @@ const VerifyEmail = () => {
             successMessage: "Your email is already verified. Please log in.",
           },
         });
+
         return;
       }
 
       setError(
         errorData?.message ||
-          err.response?.data?.detail ||
-          "Unable to verify your email. Please try again."
+        err.response?.data?.detail ||
+        err.message ||
+        "Unable to verify the code. Please try again."
       );
     } finally {
       setLoading(false);
@@ -111,13 +145,20 @@ const VerifyEmail = () => {
       setError("");
       setSuccess("");
 
-      const data = await resendOtpApi(email);
+      // Different resend API depending on the flow
+      const data = isPasswordReset
+        ? await resendPasswordResetOtpApi(email)
+        : await resendOtpApi(email);
 
-      setCountdown(data.resend_available_in_seconds ?? 60);
+      setCountdown(
+        data.resend_available_in_seconds ?? 60
+      );
+
       setOtp([...EMPTY_OTP]);
 
       setSuccess(
-        data.message || "A new verification code has been sent."
+        data.message ||
+        "A new verification code has been sent."
       );
 
       inputRefs.current[0]?.focus();
@@ -125,7 +166,8 @@ const VerifyEmail = () => {
       const errorData = err.response?.data?.error;
 
       setError(
-        errorData?.message || "Unable to resend the verification code."
+        errorData?.message ||
+        "Unable to resend the verification code."
       );
 
       if (errorData?.meta?.retry_after_seconds) {
@@ -141,7 +183,11 @@ const VerifyEmail = () => {
     navigate("/login", { replace: true });
   };
 
-  if ((!fromRegistration && !fromLogin) || !email) {
+  // Protect page
+  if (
+    (!fromRegistration && !fromLogin && !fromForgotPassword) ||
+    !email
+  ) {
     return <Navigate to="/login" replace />;
   }
 
@@ -164,6 +210,13 @@ const VerifyEmail = () => {
 
         {/* Header */}
         <VerificationHeader email={email} />
+
+        {/* Password reset description */}
+        {isPasswordReset && (
+          <p className="mt-3 text-center text-xs leading-relaxed text-[#a28c7f]">
+            Enter the 6-digit code sent to your email to reset your password.
+          </p>
+        )}
 
         <form onSubmit={handleVerify} className="mt-7 sm:mt-9">
 
@@ -214,7 +267,11 @@ const VerifyEmail = () => {
             disabled={loading || otp.join("").length !== 6}
             className="mt-6 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#e08337] px-4 text-sm font-semibold text-[#301400] transition hover:bg-[#ffb783] hover:shadow-[0_5px_25px_rgba(224,131,55,0.3)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:mt-7"
           >
-            {loading ? "Verifying..." : "Verify & continue"}
+            {loading
+              ? "Verifying..."
+              : isPasswordReset
+                ? "Verify & reset password"
+                : "Verify & continue"}
 
             {!loading && <span className="text-lg">→</span>}
           </button>

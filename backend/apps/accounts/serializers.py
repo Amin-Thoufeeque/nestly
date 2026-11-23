@@ -1,7 +1,7 @@
 
 from rest_framework import serializers
 from django.contrib.auth import authenticate
-
+from django.contrib.auth.password_validation import validate_password
 from .models import User, UserRole
 
 
@@ -188,3 +188,46 @@ class AdminUserListSerializer(serializers.ModelSerializer):
 
         # Replace this with your actual owner verification logic.
         return False
+
+
+class ForgotPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+class VerifyPasswordResetOTPSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.CharField(max_length=6, min_length=6)
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate_otp(self, value):
+        if not value.isdigit():
+            raise serializers.ValidationError("OTP must contain only digits.")
+
+        return value
+
+class ResetPasswordSerializer(serializers.Serializer):
+    reset_token = serializers.CharField(write_only=True)
+
+    password = serializers.CharField(
+        write_only=True,
+        min_length=8
+    )
+
+    confirm_password = serializers.CharField(
+        write_only=True
+    )
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError({
+                "confirm_password": "Passwords do not match."
+            })
+
+        # Django's configured password validators
+        validate_password(attrs["password"])
+
+        return attrs

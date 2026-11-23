@@ -4,6 +4,10 @@ from rest_framework import generics
 from rest_framework.permissions import IsAdminUser
 from rest_framework.exceptions import ValidationError
 
+from django.core import signing
+from django.contrib.auth.password_validation import validate_password
+from rest_framework import serializers
+
 from .models import User, UserRole
 from .serializers import AdminUserListSerializer
 from .pagination import AdminUserPagination
@@ -23,7 +27,10 @@ from .serializers import (
     UserLoginSerializer,
     UserEmailVerificationSerializer,
     UserSerializer,
-    ResendOTPSerializer
+    ResendOTPSerializer,
+    ForgotPasswordSerializer,
+    VerifyPasswordResetOTPSerializer,
+    ResetPasswordSerializer
 )
 
 from .services.otp_services import (
@@ -329,3 +336,244 @@ class AdminUserListView(generics.ListAPIView):
             )
 
         return queryset
+
+class ForgotPasswordView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = ForgotPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data["email"]
+
+        user = User.objects.filter(
+            email__iexact=email,
+            is_active=True,
+            blocked_at__isnull=True,
+        ).first()
+
+        # Only issue OTP if an eligible user exists.
+        if user:
+            try:
+                issue_email_otp(
+                    user=user,
+                    purpose=OTPPurpose.PASSWORD_RESET,
+                )
+
+            except OTPRateLimitError:
+                # Don't reveal account existence or rate-limit
+                # details through this public endpoint.
+                pass
+
+        # Always return the same response.
+        return Response(
+            {
+                "message": (
+                    "If an account exists with this email, "
+                    "a reset code has been sent."
+                )
+            },
+            status=status.HTTP_200_OK,
+        )
+
+class VerifyPasswordResetOTPView(APIView):
+    permission_classes = [AllowAny]
+
+    RESET_TOKEN_SALT = "nestly.password-reset"
+
+    def post(self, request):
+        serializer = VerifyPasswordResetOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data["email"]
+        otp = serializer.validated_data["otp"]
+
+        # Verify the OTP using the existing OTP service.
+        result = verify_email_otp(
+            email=email,
+            otp=otp,
+            purpose=OTPPurpose.PASSWORD_RESET,
+        )
+
+        verification_status = result["status"]
+
+        # OTP successfully verified.
+        if verification_status == "SUCCESS":
+
+            user = User.objects.filter(
+                email__iexact=email,
+                is_active=True,
+                blocked_at__isnull=True,
+            ).first()
+
+            if not user:
+                return Response(
+                    {
+                        "error": {
+                            "code": "INVALID_USER",
+                            "message": "Unable to process password reset."
+                        }
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Generate a temporary reset token.
+            reset_token = signing.dumps(
+                user.pk,
+                salt=self.RESET_TOKEN_SALT,
+            )
+
+            return Response(
+                {
+                    "message": "OTP verified successfully.",
+                    "reset_token": reset_token,
+                    "expires_in": 600,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        # Invalid OTP.
+        elif verification_status == "INVALID_OTP":
+            return Response(
+                {
+                    "error": {
+                        "code": "INVALID_OTP",
+                        "message": "Invalid OTP.",
+                        "attempts_remaining": result.get(
+                            "attempts_remaining"
+                        ),
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Maximum attempts exceeded.
+        elif verification_status == "OTP_ATTEMPTS_EXCEEDED":
+            return Response(
+                {
+                    "error": {
+                        "code": "OTP_ATTEMPTS_EXCEEDED",
+                        "message": "Maximum OTP attempts exceeded. Please request a new OTP."
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # OTP expired.
+        elif verification_status == "OTP_EXPIRED":
+            return Response(
+                {
+                    "error": {
+                        "code": "OTP_EXPIRED",
+                        "message": "OTP has expired. Please request a new OTP."
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # OTP not found.
+        elif verification_status == "OTP_NOT_FOUND":
+            return Response(
+                {
+                    "error": {
+                        "code": "OTP_NOT_FOUND",
+                        "message": "No valid OTP found. Please request a new OTP."
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Fallback for unexpected results.
+        return Response(
+            {
+                "error": {
+                    "code": "VERIFICATION_FAILED",
+                    "message": "OTP verification failed."
+                }
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+class ResetPasswordView(APIView):
+    permission_classes = [AllowAny]
+
+    RESET_TOKEN_SALT = "nestly.password-reset"
+
+    def post(self, request):
+        serializer = ResetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        reset_token = serializer.validated_data["reset_token"]
+        password = serializer.validated_data["password"]
+
+        # Validate the reset token and its expiry
+        try:
+            user_id = signing.loads(
+                reset_token,
+                salt=self.RESET_TOKEN_SALT,
+                max_age=600,  # 10 minutes
+            )
+
+        except signing.SignatureExpired:
+            return Response(
+                {
+                    "error": {
+                        "code": "RESET_TOKEN_EXPIRED",
+                        "message": "Your reset session has expired. Please verify your OTP again."
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        except signing.BadSignature:
+            return Response(
+                {
+                    "error": {
+                        "code": "INVALID_RESET_TOKEN",
+                        "message": "Invalid password reset token."
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Find the user
+        user = User.objects.filter(pk=user_id).first()
+
+        if not user:
+            return Response(
+                {
+                    "error": {
+                        "code": "INVALID_RESET_TOKEN",
+                        "message": "Invalid password reset token."
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Validate password against Django password validators
+        try:
+            validate_password(password, user=user)
+
+        except Exception as exc:
+            if isinstance(exc, serializers.ValidationError):
+                return Response(
+                    {
+                        "error": {
+                            "code": "INVALID_PASSWORD",
+                            "message": exc.messages,
+                        }
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            raise
+
+        # Change password
+        user.set_password(password)
+        user.save(update_fields=["password"])
+
+        return Response(
+            {
+                "message": "Password reset successfully."
+            },
+            status=status.HTTP_200_OK,
+        )
