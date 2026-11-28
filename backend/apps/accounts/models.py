@@ -198,8 +198,6 @@ class User(AbstractBaseUser):
         return self.is_active and self.is_superuser
 
 
-
-
 class OTPPurpose(models.TextChoices):
     EMAIL_VERIFICATION = "EMAIL_VERIFICATION", "Email Verification"
     PASSWORD_RESET = "PASSWORD_RESET", "Password Reset"
@@ -302,3 +300,46 @@ class EmailOTP(models.Model):
             and self.used_at is None
             and self.invalidated_at is None
         )
+
+
+class OwnerProfile(models.Model):
+
+    user = models.OneToOneField(
+        "accounts.User",
+        on_delete=models.CASCADE,
+        related_name="owner_profile",
+        db_column="user_id"
+    )
+
+    bank_account_holder_encrypted = models.TextField(
+        null=True,
+        blank=True
+    )
+
+    bank_account_number_encrypted = models.TextField(
+        null=True,
+        blank=True
+    )
+
+    bank_ifsc_encrypted = models.TextField(
+        null=True,
+        blank=True
+    )
+
+    notification_preferences = models.JSONField(
+        default=dict
+    )
+
+    created_at = models.DateTimeField(
+        default=timezone.now
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True
+    )
+
+    class Meta:
+        db_table = "owner_profiles"
+
+    def __str__(self):
+        return f"Owner profile - {self.user.email}"
