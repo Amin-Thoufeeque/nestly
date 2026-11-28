@@ -1,81 +1,75 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-
-const propertiesData = [
-    {
-        id: 1,
-        name: "The Obsidian Cliff House",
-        reference: "REF-CA-880",
-        location: "Big Sur Coastline, California",
-        price: 850,
-        capacity: 4,
-        occupancy: 88,
-        status: "active",
-        statusLabel: "Active / Approved",
-        image:
-            "https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=1200&q=80",
-    },
-    {
-        id: 2,
-        name: "Terra Sol Sanctuary & Courtyard",
-        reference: "REF-NO-412",
-        location: "Hemsedal Ridge, Norway",
-        price: 820,
-        capacity: 6,
-        occupancy: 94,
-        status: "active",
-        statusLabel: "Active / Approved",
-        image:
-            "https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=1200&q=80",
-    },
-    {
-        id: 3,
-        name: "Aurland Fjord Glass Haven",
-        reference: "REF-NO-709",
-        location: "Aurland Fjord, Western Norway",
-        price: 950,
-        capacity: 2,
-        occupancy: 91,
-        status: "active",
-        statusLabel: "Active / Approved",
-        image:
-            "https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1200&q=80",
-    },
-    {
-        id: 4,
-        name: "Sarek Alpine Stargazing Dome",
-        reference: "REV-SE-103",
-        location: "Sarek National Park, Lapland",
-        price: 730,
-        capacity: 2,
-        submitted: "Oct 24",
-        status: "pending",
-        statusLabel: "Acoustic & Curatorial Audit",
-        image:
-            "https://images.unsplash.com/photo-1533387520709-752d83f4f2e3?auto=format&fit=crop&w=1200&q=80",
-    },
-    {
-        id: 5,
-        name: "Vindur Whispering Pines A-Frame",
-        reference: "ARC-SE-055",
-        location: "Dalarna Highland Woods, Sweden",
-        price: 410,
-        capacity: 4,
-        status: "archived",
-        statusLabel: "Archived / Seasonal Pause",
-        image:
-            "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1200&q=80",
-    },
-];
+import { getMyPropertiesApi } from "../api/propertyApi"; // Adjust import path
 
 const filters = [
     { label: "All Status", value: "all" },
-    { label: "Active / Approved", value: "active" },
+    { label: "Active", value: "active" },
     { label: "Pending Review", value: "pending" },
     { label: "Needs Revision", value: "revision" },
-    { label: "Archived", value: "archived" },
+    { label: "Inactive", value: "archived" },
 ];
+
+function getPropertyStatus(property) {
+    if (property.is_blocked) {
+        return {
+            key: "archived",
+            label: "Blocked",
+        };
+    }
+
+    if (property.approval_status === "PENDING") {
+        return {
+            key: "pending",
+            label: "Pending Review",
+        };
+    }
+
+    if (property.approval_status === "REJECTED") {
+        return {
+            key: "revision",
+            label: "Rejected",
+        };
+    }
+
+    if (
+        property.approval_status === "APPROVED" &&
+        property.operational_status === "ACTIVE"
+    ) {
+        return {
+            key: "active",
+            label: "Active / Approved",
+        };
+    }
+
+    return {
+        key: "archived",
+        label: "Inactive",
+    };
+}
+
+function getCoverImage(property) {
+    const cover = property.photos?.find((photo) => photo.is_cover);
+
+    return cover?.url || property.photos?.[0]?.url || null;
+}
+
+function getLocation(property) {
+    return [
+        property.locality,
+        property.city_name,
+        property.district_name,
+    ]
+        .filter(Boolean)
+        .join(", ");
+}
+
+function formatPrice(priceInPaise) {
+    return new Intl.NumberFormat("en-IN", {
+        maximumFractionDigits: 0,
+    }).format((priceInPaise || 0) / 100);
+}
 
 function SearchIcon() {
     return (
@@ -156,7 +150,7 @@ function StatusBadge({ property }) {
 
     return (
         <div
-            className={`flex items-center gap-2 rounded-full px-3 py-1 text-[9px] font-semibold uppercase tracking-wide backdrop-blur-md ${styles[property.status]}`}
+            className={`flex items-center gap-2 rounded-full px-3 py-1 text-[9px] font-semibold uppercase tracking-wide ${styles[property.status]}`}
         >
             <span
                 className={`h-1.5 w-1.5 rounded-full ${dotStyles[property.status]}`}
@@ -166,41 +160,75 @@ function StatusBadge({ property }) {
     );
 }
 
-function PropertyCard({ property }) {
+function PropertyCard({ property, onEdit, onDetails }) {
     const [menuOpen, setMenuOpen] = useState(false);
+    const menuRef = useRef(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (
+                menuRef.current &&
+                !menuRef.current.contains(event.target)
+            ) {
+                setMenuOpen(false);
+            }
+        };
+
+        const handleEscape = (event) => {
+            if (event.key === "Escape") {
+                setMenuOpen(false);
+            }
+        };
+
+        document.addEventListener("mousedown", handleClickOutside);
+        document.addEventListener("keydown", handleEscape);
+
+        return () => {
+            document.removeEventListener(
+                "mousedown",
+                handleClickOutside
+            );
+            document.removeEventListener("keydown", handleEscape);
+        };
+    }, []);
 
     return (
         <article
-            className={`group overflow-hidden rounded-[28px] border border-[#283b34] bg-[#11201b] transition duration-300 hover:border-[#536c60] ${property.status === "archived" ? "opacity-80" : ""
+            className={`group overflow-hidden rounded-[28px] border border-[#283b34] bg-[#11201b] transition-all duration-300 hover:-translate-y-1 hover:border-[#536c60] hover:shadow-xl ${property.status === "archived" ? "opacity-80" : ""
                 }`}
         >
-            {/* Property image */}
-            <div className="relative h-56 sm:h-64">
-                <img
-                    src={property.image}
-                    alt={property.name}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                />
+            {/* Image */}
+            <div className="relative h-56 overflow-hidden sm:h-64">
+                {property.image ? (
+                    <img
+                        src={property.image}
+                        alt={property.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+                    />
+                ) : (
+                    <div className="flex h-full items-center justify-center bg-[#1b2925] text-sm text-[#81938b]">
+                        No image available
+                    </div>
+                )}
 
-                <div className="absolute inset-0 bg-gradient-to-t from-[#07110e] via-black/10 to-black/30" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#07110e] via-black/10 to-black/30" />
 
-                {/* Status */}
                 <div className="absolute left-3 top-3 max-w-[75%]">
                     <StatusBadge property={property} />
                 </div>
 
-                {/* Reference */}
                 <div className="absolute right-3 top-3 rounded-full bg-[#07110e]/90 px-3 py-1 text-[9px] font-semibold tracking-wider text-[#bdccc5] backdrop-blur">
-                    {property.reference}
+                    #{property.id}
                 </div>
 
-                {/* Location */}
                 <div className="absolute bottom-3 left-3 flex items-center gap-2 text-xs text-[#c4d4cd]">
                     <span className="text-[#ffb77d]">
                         <LocationIcon />
                     </span>
-                    <span>{property.location}</span>
+                    <span className="line-clamp-1">
+                        {property.location || "Location unavailable"}
+                    </span>
                 </div>
             </div>
 
@@ -212,11 +240,15 @@ function PropertyCard({ property }) {
                     </h2>
 
                     {/* Dropdown */}
-                    <div className="relative shrink-0">
+                    <div className="relative shrink-0" ref={menuRef}>
                         <button
-                            onClick={() => setMenuOpen((prev) => !prev)}
-                            className="rounded-full p-1 text-[#a9b9b3] hover:bg-[#1a2924]"
+                            type="button"
+                            onClick={() =>
+                                setMenuOpen((prev) => !prev)
+                            }
+                            className="rounded-full p-1 text-[#a9b9b3] transition hover:bg-[#1a2924]"
                             aria-label="Property menu"
+                            aria-expanded={menuOpen}
                         >
                             <svg
                                 className="h-5 w-5"
@@ -230,37 +262,42 @@ function PropertyCard({ property }) {
                         </button>
 
                         {menuOpen && (
-                            <div className="absolute right-0 top-8 z-20 w-40 overflow-hidden rounded-2xl border border-[#263832] bg-[#101d19] shadow-xl">
+                            <div className="absolute right-0 top-8 z-20 w-40 animate-[menuIn_150ms_ease-out] overflow-hidden rounded-2xl border border-[#263832] bg-[#101d19] shadow-xl">
                                 <button
-                                    onClick={() => setMenuOpen(false)}
-                                    className="w-full px-4 py-3 text-left text-sm text-[#cbd8d2] hover:bg-[#1a2924]"
+                                    type="button"
+                                    onClick={() => {
+                                        setMenuOpen(false);
+                                        onEdit(property);
+                                    }}
+                                    className="w-full px-4 py-3 text-left text-sm text-[#cbd8d2] transition hover:bg-[#1a2924]"
                                 >
                                     Edit property
                                 </button>
+
                                 <button
+                                    type="button"
                                     onClick={() => setMenuOpen(false)}
-                                    className="w-full px-4 py-3 text-left text-sm text-[#cbd8d2] hover:bg-[#1a2924]"
+                                    className="w-full px-4 py-3 text-left text-sm text-[#cbd8d2] transition hover:bg-[#1a2924]"
                                 >
-                                    Block property
+                                    Manage property
                                 </button>
                             </div>
                         )}
                     </div>
                 </div>
 
-                {/* Property statistics */}
+                {/* Statistics */}
                 <div className="mt-3 grid grid-cols-3 gap-2 rounded-2xl bg-[#15241f] px-3 py-4">
                     <div>
                         <p className="text-[9px] font-semibold uppercase tracking-wider text-[#aabbb4]">
-                            {property.status === "archived"
-                                ? "Prior Rate"
-                                : property.status === "pending"
-                                    ? "Proposed"
-                                    : "Rate"}
+                            Rate
                         </p>
+
                         <p className="mt-1 text-sm font-medium text-[#ffb77d]">
                             ₹{property.price}
-                            <span className="text-xs text-[#aabbb4]">/nt</span>
+                            <span className="text-xs text-[#aabbb4]">
+                                /night
+                            </span>
                         </p>
                     </div>
 
@@ -268,6 +305,7 @@ function PropertyCard({ property }) {
                         <p className="text-[9px] font-semibold uppercase tracking-wider text-[#aabbb4]">
                             Capacity
                         </p>
+
                         <p className="mt-1 text-sm text-[#dce7e2]">
                             {property.capacity} Guests
                         </p>
@@ -275,94 +313,85 @@ function PropertyCard({ property }) {
 
                     <div>
                         <p className="text-[9px] font-semibold uppercase tracking-wider text-[#aabbb4]">
-                            {property.status === "active"
-                                ? "Occ. Rate"
-                                : property.status === "pending"
-                                    ? "Submitted"
-                                    : "Status"}
+                            Rating
                         </p>
 
                         <p className="mt-1 text-sm text-[#b5d3c8]">
-                            {property.status === "active"
-                                ? `${property.occupancy}%`
-                                : property.status === "pending"
-                                    ? property.submitted
-                                    : "Hibernating"}
+                            {property.rating
+                                ? `${property.rating} ★`
+                                : "No ratings"}
                         </p>
                     </div>
                 </div>
 
                 {/* Actions */}
                 <div className="mt-4 flex flex-wrap items-center gap-2">
-                    {property.status === "active" && (
-                        <>
-                            <button className="rounded-full bg-[#192923] px-3 py-2 text-xs text-[#c6d3cd] transition hover:bg-[#22372e]">
-                                Edit Property
-                            </button>
+                    <button
+                        type="button"
+                        onClick={() => onEdit(property)}
+                        className="rounded-full bg-[#192923] px-3 py-2 text-xs text-[#c6d3cd] transition hover:bg-[#22372e]"
+                    >
+                        Edit Property
+                    </button>
 
-                            <button className="rounded-full bg-[#192923] px-3 py-2 text-xs text-[#c6d3cd] transition hover:bg-[#22372e]">
-                                Calendar
-                            </button>
-
-                            <button className="ml-auto text-xs font-medium text-[#ffb77d] hover:text-[#ffc493]">
-                                Details ↗
-                            </button>
-                        </>
-                    )}
-
-                    {property.status === "pending" && (
-                        <>
-                            <button className="rounded-full bg-[#192923] px-3 py-2 text-xs text-[#ffb77d] transition hover:bg-[#22372e]">
-                                Review Submission
-                            </button>
-
-                            <button className="rounded-full bg-[#192923] px-3 py-2 text-xs text-[#c6d3cd] transition hover:bg-[#22372e]">
-                                Edit Draft
-                            </button>
-
-                            <button className="ml-auto text-xs font-medium text-[#ffb77d] hover:text-[#ffc493]">
-                                Status ↗
-                            </button>
-                        </>
-                    )}
-
-                    {property.status === "archived" && (
-                        <>
-                            <button className="rounded-full bg-[#192923] px-3 py-2 text-xs text-[#ffb77d] transition hover:bg-[#22372e]">
-                                Reactivate Listing
-                            </button>
-
-                            <button className="rounded-full bg-[#192923] px-3 py-2 text-xs text-[#c6d3cd] transition hover:bg-[#22372e]">
-                                Edit Details
-                            </button>
-
-                            <button className="ml-auto text-xs text-[#c6d3cd]">
-                                Logs ↺
-                            </button>
-                        </>
-                    )}
+                    <button
+                        type="button"
+                        onClick={() => onDetails(property)}
+                        className="ml-auto text-xs font-medium text-[#ffb77d] transition hover:text-[#ffc493]"
+                    >
+                        Details ↗
+                    </button>
                 </div>
+
+                {property.rejectionReason && (
+                    <div className="mt-4 rounded-xl bg-[#33221a] p-3 text-xs text-[#ffb77d]">
+                        <p className="font-semibold">
+                            Revision required
+                        </p>
+                        <p className="mt-1">
+                            {property.rejectionReason}
+                        </p>
+                    </div>
+                )}
+
+                {property.blockReason && (
+                    <div className="mt-4 rounded-xl bg-[#33221a] p-3 text-xs text-[#ffb77d]">
+                        <p className="font-semibold">
+                            Property blocked
+                        </p>
+                        <p className="mt-1">
+                            {property.blockReason}
+                        </p>
+                    </div>
+                )}
             </div>
         </article>
     );
 }
 
-function PropertyListItem({ property }) {
+function PropertyListItem({ property, onEdit, onDetails }) {
     return (
-        <article className="flex flex-col gap-4 overflow-hidden rounded-2xl border border-[#283b34] bg-[#11201b] p-4 sm:flex-row">
-            <img
-                src={property.image}
-                alt={property.name}
-                loading="lazy"
-                className="h-48 w-full rounded-xl object-cover sm:h-36 sm:w-48"
-            />
+        <article className="flex flex-col gap-4 overflow-hidden rounded-2xl border border-[#283b34] bg-[#11201b] p-4 transition-all duration-300 hover:border-[#536c60] sm:flex-row">
+            {property.image ? (
+                <img
+                    src={property.image}
+                    alt={property.name}
+                    loading="lazy"
+                    className="h-48 w-full rounded-xl object-cover sm:h-36 sm:w-48"
+                />
+            ) : (
+                <div className="flex h-48 w-full items-center justify-center rounded-xl bg-[#1b2925] text-xs text-[#81938b] sm:h-36 sm:w-48">
+                    No image
+                </div>
+            )}
 
             <div className="flex flex-1 flex-col justify-between gap-4">
                 <div>
                     <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge property={property} />
+
                         <span className="text-[10px] text-[#a9b9b3]">
-                            {property.reference}
+                            #{property.id}
                         </span>
                     </div>
 
@@ -385,9 +414,10 @@ function PropertyListItem({ property }) {
                                 Rate
                             </p>
                             <p className="text-[#ffb77d]">
-                                ₹{property.price}/nt
+                                ₹{property.price}/night
                             </p>
                         </div>
+
                         <div>
                             <p className="text-[10px] uppercase text-[#a9b9b3]">
                                 Capacity
@@ -399,10 +429,19 @@ function PropertyListItem({ property }) {
                     </div>
 
                     <div className="flex gap-2">
-                        <button className="rounded-full bg-[#192923] px-4 py-2 text-xs text-[#c6d3cd] hover:bg-[#22372e]">
+                        <button
+                            type="button"
+                            onClick={() => onEdit(property)}
+                            className="rounded-full bg-[#192923] px-4 py-2 text-xs text-[#c6d3cd] transition hover:bg-[#22372e]"
+                        >
                             Edit
                         </button>
-                        <button className="rounded-full bg-[#192923] px-4 py-2 text-xs text-[#ffb77d] hover:bg-[#22372e]">
+
+                        <button
+                            type="button"
+                            onClick={() => onDetails(property)}
+                            className="rounded-full bg-[#192923] px-4 py-2 text-xs text-[#ffb77d] transition hover:bg-[#22372e]"
+                        >
                             Details ↗
                         </button>
                     </div>
@@ -412,89 +451,161 @@ function PropertyListItem({ property }) {
     );
 }
 
-function SanctuaryStandards() {
-    return (
-        <div className="flex flex-col gap-4 rounded-3xl border border-[#283b34] bg-[#07110e] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-            <div className="flex items-start gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#23433a] text-[#b4d4c8]">
-                    <svg
-                        className="h-6 w-6"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                    >
-                        <path d="M12 3 4.5 6v5.5c0 4.8 3.1 8 7.5 9.5 4.4-1.5 7.5-4.7 7.5-9.5V6L12 3Z" />
-                        <path d="m9 12 2 2 4-4" />
-                    </svg>
-                </div>
-
-                <div>
-                    <h3 className="text-sm font-medium text-[#dce7e2]">
-                        Nestly Sanctuary Standards & Acoustic Quiet Pledge
-                    </h3>
-
-                    <p className="mt-1 text-xs leading-5 text-[#a9b9b3]">
-                        All cataloged properties undergo bi-annual decibel
-                        baseline calibrations (strict 0 dB civil disturbance
-                        threshold) and passive architecture audits.
-                    </p>
-                </div>
-            </div>
-
-            <button className="shrink-0 text-left text-[10px] font-semibold uppercase tracking-wider text-[#b4d4c8] transition hover:text-[#ffb77d] sm:text-right">
-                Auditing Guidelines →
-            </button>
-        </div>
-    );
-}
-
 export default function MyPropertiesPage() {
     const [search, setSearch] = useState("");
     const [activeFilter, setActiveFilter] = useState("all");
     const [sortBy, setSortBy] = useState("newest");
     const [view, setView] = useState("grid");
-    const navigate = useNavigate();
-    const filteredProperties = useMemo(() => {
-        let result = [...propertiesData];
 
-        // Status filtering
+    const [properties, setProperties] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    const navigate = useNavigate();
+
+    // Fetch properties
+    useEffect(() => {
+        let cancelled = false;
+
+        const fetchProperties = async () => {
+            try {
+                setLoading(true);
+                setError("");
+
+                const data = await getMyPropertiesApi();
+
+                if (!cancelled) {
+                    setProperties(
+                        Array.isArray(data) ? data : data.results || []
+                    );
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    setError(
+                        err.response?.data?.message ||
+                        err.response?.data?.error?.message ||
+                        "Unable to load your properties. Please try again."
+                    );
+                }
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        fetchProperties();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    // Normalize backend data for UI
+    const normalizedProperties = useMemo(() => {
+        return properties.map((property) => {
+            const status = getPropertyStatus(property);
+
+            return {
+                ...property,
+                name: property.title,
+                location: getLocation(property),
+                price: formatPrice(
+                    property.price_per_night_paise
+                ),
+                capacity: property.max_guests,
+                image: getCoverImage(property),
+                status: status.key,
+                statusLabel: status.label,
+                rating: property.avg_rating,
+                rejectionReason: property.rejection_reason,
+                blockReason: property.block_reason,
+            };
+        });
+    }, [properties]);
+
+    // Counts
+    const statusCounts = useMemo(() => {
+        return {
+            all: normalizedProperties.length,
+            active: normalizedProperties.filter(
+                (p) => p.status === "active"
+            ).length,
+            pending: normalizedProperties.filter(
+                (p) => p.status === "pending"
+            ).length,
+            revision: normalizedProperties.filter(
+                (p) => p.status === "revision"
+            ).length,
+            archived: normalizedProperties.filter(
+                (p) => p.status === "archived"
+            ).length,
+        };
+    }, [normalizedProperties]);
+
+    // Search, filter and sort
+    const filteredProperties = useMemo(() => {
+        let result = [...normalizedProperties];
+
         if (activeFilter !== "all") {
             result = result.filter(
                 (property) => property.status === activeFilter
             );
         }
 
-        // Search
         const searchValue = search.trim().toLowerCase();
 
         if (searchValue) {
-            result = result.filter(
-                (property) =>
-                    property.name.toLowerCase().includes(searchValue) ||
-                    property.location.toLowerCase().includes(searchValue) ||
-                    property.reference.toLowerCase().includes(searchValue)
+            result = result.filter((property) => {
+                const searchable = [
+                    property.name,
+                    property.location,
+                    String(property.id),
+                    property.full_address,
+                ]
+                    .filter(Boolean)
+                    .join(" ")
+                    .toLowerCase();
+
+                return searchable.includes(searchValue);
+            });
+        }
+
+        if (sortBy === "price-high") {
+            result.sort(
+                (a, b) =>
+                    b.price_per_night_paise -
+                    a.price_per_night_paise
+            );
+        } else if (sortBy === "price-low") {
+            result.sort(
+                (a, b) =>
+                    a.price_per_night_paise -
+                    b.price_per_night_paise
+            );
+        } else if (sortBy === "name") {
+            result.sort((a, b) =>
+                a.name.localeCompare(b.name)
+            );
+        } else {
+            result.sort(
+                (a, b) =>
+                    new Date(b.created_at) -
+                    new Date(a.created_at)
             );
         }
 
-        // Sorting
-        if (sortBy === "price-high") {
-            result.sort((a, b) => b.price - a.price);
-        } else if (sortBy === "price-low") {
-            result.sort((a, b) => a.price - b.price);
-        } else if (sortBy === "name") {
-            result.sort((a, b) => a.name.localeCompare(b.name));
-        }
-
         return result;
-    }, [search, activeFilter, sortBy]);
+    }, [normalizedProperties, search, activeFilter, sortBy]);
 
-    const statusCounts = {
-        all: propertiesData.length,
-        active: propertiesData.filter((p) => p.status === "active").length,
-        pending: propertiesData.filter((p) => p.status === "pending").length,
-        revision: propertiesData.filter((p) => p.status === "revision").length,
-        archived: propertiesData.filter((p) => p.status === "archived").length,
+    const handleEdit = (property) => {
+        // Replace this route with your edit-property route when implemented.
+        navigate(`/owner/properties/${property.id}/edit`);
+    };
+
+    const handleDetails = (property) => {
+        // Replace this route with your property-details route when implemented.
+        navigate(`/owner/properties/${property.id}`);
     };
 
     return (
@@ -509,21 +620,23 @@ export default function MyPropertiesPage() {
                             </h1>
 
                             <span className="rounded-full bg-[#1b2925] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#ffad76]">
-                                {propertiesData.length} Sanctuaries Listed
+                                {properties.length} Properties
                             </span>
                         </div>
 
                         <p className="max-w-xl text-sm leading-6 text-[#a9c0b8]">
-                            Manage your architectural retreats, adjust seasonal
-                            availability, calibrate dynamic nocturnal pricing,
-                            and submit new wilderness estates to the Sanctuary
-                            Council.
+                            Manage your properties, monitor listing
+                            status, update pricing, and manage
+                            your rental listings.
                         </p>
                     </div>
 
                     <button
-                        onClick={() => navigate("/owner/add-property")}
-                        className="flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#ffb77d] px-6 py-3 text-sm font-medium text-[#302017] shadow-[0_0_25px_rgba(255,183,125,0.18)] transition hover:bg-[#ffc493]"
+                        type="button"
+                        onClick={() =>
+                            navigate("/owner/add-property")
+                        }
+                        className="flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#ffb77d] px-6 py-3 text-sm font-medium text-[#302017] transition-all duration-200 hover:bg-[#ffc493] hover:shadow-[0_0_25px_rgba(255,183,125,0.18)] active:scale-95"
                     >
                         <span className="text-lg">+</span>
                         Add New Property
@@ -541,17 +654,21 @@ export default function MyPropertiesPage() {
 
                             <input
                                 value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search properties by name, region, or ref code..."
+                                onChange={(e) =>
+                                    setSearch(e.target.value)
+                                }
+                                placeholder="Search properties..."
                                 className="w-full bg-transparent text-sm text-[#dce7e2] outline-none placeholder:text-[#82938c]"
                             />
                         </div>
 
-                        {/* Sort + View */}
+                        {/* Sort and View */}
                         <div className="flex gap-2">
                             <select
                                 value={sortBy}
-                                onChange={(e) => setSortBy(e.target.value)}
+                                onChange={(e) =>
+                                    setSortBy(e.target.value)
+                                }
                                 className="flex-1 cursor-pointer appearance-none rounded-full bg-[#07110e] px-4 py-3 text-xs text-[#c5d4ce] outline-none lg:w-48 lg:flex-none"
                             >
                                 <option value="newest">
@@ -568,25 +685,31 @@ export default function MyPropertiesPage() {
                                 </option>
                             </select>
 
-                            {/* View buttons */}
+                            {/* View */}
                             <div className="flex items-center rounded-full bg-[#07110e] p-1">
                                 <button
-                                    onClick={() => setView("grid")}
+                                    type="button"
+                                    onClick={() =>
+                                        setView("grid")
+                                    }
                                     aria-label="Grid view"
-                                    className={`rounded-full p-2 transition ${view === "grid"
-                                        ? "bg-[#1b2925] text-[#ffb77d]"
-                                        : "text-[#a9b9b3]"
+                                    className={`rounded-full p-2 transition-all duration-200 ${view === "grid"
+                                            ? "bg-[#1b2925] text-[#ffb77d]"
+                                            : "text-[#a9b9b3] hover:bg-[#1a2924]"
                                         }`}
                                 >
                                     <GridIcon />
                                 </button>
 
                                 <button
-                                    onClick={() => setView("list")}
+                                    type="button"
+                                    onClick={() =>
+                                        setView("list")
+                                    }
                                     aria-label="List view"
-                                    className={`rounded-full p-2 transition ${view === "list"
-                                        ? "bg-[#1b2925] text-[#ffb77d]"
-                                        : "text-[#a9b9b3]"
+                                    className={`rounded-full p-2 transition-all duration-200 ${view === "list"
+                                            ? "bg-[#1b2925] text-[#ffb77d]"
+                                            : "text-[#a9b9b3] hover:bg-[#1a2924]"
                                         }`}
                                 >
                                     <ListIcon />
@@ -595,17 +718,20 @@ export default function MyPropertiesPage() {
                         </div>
                     </div>
 
-                    {/* Status filters */}
+                    {/* Filters */}
                     <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
                         {filters.map((filter) => (
                             <button
+                                type="button"
                                 key={filter.value}
                                 onClick={() =>
-                                    setActiveFilter(filter.value)
+                                    setActiveFilter(
+                                        filter.value
+                                    )
                                 }
-                                className={`shrink-0 rounded-full px-4 py-2 text-[10px] font-semibold uppercase tracking-wide transition ${activeFilter === filter.value
-                                    ? "bg-[#1d302a] text-[#ffb77d]"
-                                    : "text-[#a9b9b3] hover:bg-[#1a2924]"
+                                className={`shrink-0 rounded-full px-4 py-2 text-[10px] font-semibold uppercase tracking-wide transition-all duration-200 ${activeFilter === filter.value
+                                        ? "bg-[#1d302a] text-[#ffb77d]"
+                                        : "text-[#a9b9b3] hover:bg-[#1a2924]"
                                     }`}
                             >
                                 {filter.label} (
@@ -615,53 +741,122 @@ export default function MyPropertiesPage() {
                     </div>
                 </section>
 
-                {/* Properties */}
-                {filteredProperties.length > 0 ? (
-                    view === "grid" ? (
-                        <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                            {filteredProperties.map((property) => (
-                                <PropertyCard
-                                    key={property.id}
-                                    property={property}
-                                />
-                            ))}
-                        </section>
-                    ) : (
-                        <section className="flex flex-col gap-4">
-                            {filteredProperties.map((property) => (
-                                <PropertyListItem
-                                    key={property.id}
-                                    property={property}
-                                />
-                            ))}
-                        </section>
-                    )
-                ) : (
-                    <div className="flex min-h-64 flex-col items-center justify-center rounded-3xl border border-[#283b34] bg-[#101d19] px-6 text-center">
-                        <SearchIcon />
+                {/* Loading */}
+                {loading && (
+                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                        {[1, 2, 3].map((item) => (
+                            <div
+                                key={item}
+                                className="animate-pulse overflow-hidden rounded-[28px] border border-[#283b34] bg-[#11201b]"
+                            >
+                                <div className="h-56 bg-[#1b2925]" />
 
-                        <h2 className="mt-4 text-lg font-medium">
-                            No properties found
-                        </h2>
+                                <div className="space-y-4 p-5">
+                                    <div className="h-4 w-3/4 rounded bg-[#1b2925]" />
+                                    <div className="h-16 rounded-2xl bg-[#15241f]" />
+                                    <div className="h-8 w-1/2 rounded-full bg-[#1b2925]" />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
 
-                        <p className="mt-2 text-sm text-[#a9b9b3]">
-                            Try adjusting your search or selected filter.
+                {/* Error */}
+                {!loading && error && (
+                    <div className="flex min-h-64 flex-col items-center justify-center rounded-3xl border border-[#4b3025] bg-[#101d19] px-6 text-center">
+                        <p className="text-sm text-[#ffb77d]">
+                            {error}
                         </p>
 
                         <button
-                            onClick={() => {
-                                setSearch("");
-                                setActiveFilter("all");
-                            }}
-                            className="mt-4 rounded-full bg-[#192923] px-4 py-2 text-xs text-[#ffb77d] hover:bg-[#22372e]"
+                            type="button"
+                            onClick={() =>
+                                window.location.reload()
+                            }
+                            className="mt-4 rounded-full bg-[#192923] px-4 py-2 text-xs text-[#ffb77d] transition hover:bg-[#22372e]"
                         >
-                            Clear filters
+                            Retry
                         </button>
                     </div>
                 )}
 
-                {/* Standards banner */}
-                <SanctuaryStandards />
+                {/* Properties */}
+                {!loading && !error && (
+                    <>
+                        {filteredProperties.length > 0 ? (
+                            view === "grid" ? (
+                                <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                                    {filteredProperties.map(
+                                        (property) => (
+                                            <PropertyCard
+                                                key={property.id}
+                                                property={property}
+                                                onEdit={handleEdit}
+                                                onDetails={handleDetails}
+                                            />
+                                        )
+                                    )}
+                                </section>
+                            ) : (
+                                <section className="flex flex-col gap-4">
+                                    {filteredProperties.map(
+                                        (property) => (
+                                            <PropertyListItem
+                                                key={property.id}
+                                                property={property}
+                                                onEdit={handleEdit}
+                                                onDetails={handleDetails}
+                                            />
+                                        )
+                                    )}
+                                </section>
+                            )
+                        ) : (
+                            <div className="flex min-h-64 flex-col items-center justify-center rounded-3xl border border-[#283b34] bg-[#101d19] px-6 text-center">
+                                <SearchIcon />
+
+                                <h2 className="mt-4 text-lg font-medium">
+                                    {properties.length === 0
+                                        ? "No properties yet"
+                                        : "No properties found"}
+                                </h2>
+
+                                <p className="mt-2 text-sm text-[#a9b9b3]">
+                                    {properties.length === 0
+                                        ? "Start by adding your first property."
+                                        : "Try adjusting your search or selected filter."}
+                                </p>
+
+                                {properties.length === 0 ? (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            navigate(
+                                                "/owner/add-property"
+                                            )
+                                        }
+                                        className="mt-4 rounded-full bg-[#ffb77d] px-4 py-2 text-xs text-[#302017] transition hover:bg-[#ffc493]"
+                                    >
+                                        Add Property
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSearch("");
+                                            setActiveFilter(
+                                                "all"
+                                            );
+                                        }}
+                                        className="mt-4 rounded-full bg-[#192923] px-4 py-2 text-xs text-[#ffb77d] transition hover:bg-[#22372e]"
+                                    >
+                                        Clear filters
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                    </>
+                )}
             </div>
         </div>
     );

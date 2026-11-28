@@ -61,3 +61,8 @@ export const createPropertyApi = async (formData) => {
 
     return response.data;
 };
+
+export const getMyPropertiesApi = async () => {
+    const response = await api.get("api/properties/my-properties/");
+    return response.data;
+};

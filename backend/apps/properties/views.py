@@ -1,6 +1,7 @@
+from .serializers import PropertyReadSerializer
+from .models import Property
 from rest_framework.parsers import MultiPartParser, FormParser
 from .models import Amenity
-from django.db.models import Q
 
 from rest_framework import serializers
 from rest_framework.generics import ListAPIView
@@ -182,3 +183,95 @@ class AmenitySuggestionView(APIView):
             }
             for amenity in amenities
         ])
+
+
+class OwnerPropertyListView(APIView):
+
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+
+        if request.user.role != "OWNER":
+            return Response(
+                {
+                    "error": {
+                        "code": "PERMISSION_DENIED",
+                        "message": "Only property owners can access their properties.",
+                    }
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        properties = (
+            Property.objects
+            .filter(owner=request.user)
+            .select_related(
+                "city",
+                "city__district",
+                "city__district__state",
+                "approval",
+                "block",
+            )
+            .prefetch_related(
+                "photos",
+                "property_amenities__amenity",
+            )
+            .order_by("-created_at")
+        )
+
+        serializer = PropertyReadSerializer(
+            properties,
+            many=True,
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminPropertyListView(APIView):
+
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+
+        if request.user.role != "ADMIN":
+            return Response(
+                {
+                    "error": {
+                        "code": "PERMISSION_DENIED",
+                        "message": "Only admins can access all properties.",
+                    }
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        properties = (
+            Property.objects
+            .select_related(
+                "owner",
+                "city",
+                "city__district",
+                "city__district__state",
+                "approval",
+                "block",
+            )
+            .prefetch_related(
+                "photos",
+                "property_amenities__amenity",
+            )
+            .order_by("-created_at")
+        )
+
+        serializer = PropertyReadSerializer(
+            properties,
+            many=True,
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK,
+        )

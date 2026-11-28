@@ -5,7 +5,9 @@ from .views import (
     DistrictSuggestionView,
     CitySuggestionView,
     PropertyCreateView,
-    AmenitySuggestionView
+    AmenitySuggestionView,
+    OwnerPropertyListView,
+    AdminPropertyListView
 )
 
 urlpatterns = [
@@ -37,5 +39,17 @@ urlpatterns = [
         "create/",
         PropertyCreateView.as_view(),
         name="property-create",
+    ),
+
+    path(
+        "my-properties/",
+        OwnerPropertyListView.as_view(),
+        name="owner-properties",
+    ),
+
+    path(
+        "admin/properties/",
+        AdminPropertyListView.as_view(),
+        name="admin-properties",
     ),
 ]

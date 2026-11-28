@@ -16,6 +16,185 @@ from .models import (
 )
 
 
+# =========================================================
+# PROPERTY PHOTO READ SERIALIZER
+# =========================================================
+
+class PropertyPhotoSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = PropertyPhoto
+        fields = [
+            "id",
+            "url",
+            "display_order",
+            "is_cover",
+        ]
+
+
+# =========================================================
+# PROPERTY AMENITY READ SERIALIZER
+# =========================================================
+
+class PropertyAmenityReadSerializer(serializers.ModelSerializer):
+
+    name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PropertyAmenity
+        fields = [
+            "id",
+            "name",
+        ]
+
+    def get_name(self, obj):
+
+        if obj.amenity:
+            return obj.amenity.name
+
+        return obj.custom_name
+
+
+# =========================================================
+# PROPERTY READ SERIALIZER
+# =========================================================
+
+class PropertyReadSerializer(serializers.ModelSerializer):
+
+    photos = PropertyPhotoSerializer(
+        many=True,
+        read_only=True,
+    )
+
+    amenities = PropertyAmenityReadSerializer(
+        source="property_amenities",
+        many=True,
+        read_only=True,
+    )
+
+    city_name = serializers.SerializerMethodField()
+    district_name = serializers.SerializerMethodField()
+    state_name = serializers.SerializerMethodField()
+
+    approval_status = serializers.SerializerMethodField()
+    rejection_reason = serializers.SerializerMethodField()
+
+    is_blocked = serializers.SerializerMethodField()
+    block_reason = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Property
+        fields = [
+            "id",
+            "title",
+            "description",
+
+            # Location
+            "state_name",
+            "district_name",
+            "city_name",
+            "locality",
+            "full_address",
+            "pin_code",
+            "latitude",
+            "longitude",
+
+            # Property details
+            "price_per_night_paise",
+            "max_guests",
+            "bedrooms",
+            "beds",
+            "bathrooms",
+
+            # JSON fields
+            "features",
+            "house_rules",
+
+            # Status
+            "operational_status",
+            "approval_status",
+            "rejection_reason",
+            "is_blocked",
+            "block_reason",
+
+            # Ratings
+            "avg_rating",
+            "review_count",
+
+            # Relationships
+            "amenities",
+            "photos",
+
+            # Timestamps
+            "created_at",
+            "updated_at",
+        ]
+
+    # -------------------------
+    # LOCATION
+    # -------------------------
+
+    def get_city_name(self, obj):
+
+        if obj.city:
+            return obj.city.name
+
+        return None
+
+    def get_district_name(self, obj):
+
+        if obj.city and obj.city.district:
+            return obj.city.district.name
+
+        return None
+
+    def get_state_name(self, obj):
+
+        if obj.city and obj.city.district:
+            return obj.city.district.state.name
+
+        return None
+
+    # -------------------------
+    # APPROVAL
+    # -------------------------
+
+    def get_approval_status(self, obj):
+
+        try:
+            return obj.approval.status
+
+        except PropertyApproval.DoesNotExist:
+            return None
+
+    def get_rejection_reason(self, obj):
+
+        try:
+            return obj.approval.rejection_reason
+
+        except PropertyApproval.DoesNotExist:
+            return None
+
+    # -------------------------
+    # BLOCKING
+    # -------------------------
+
+    def get_is_blocked(self, obj):
+
+        return hasattr(obj, "block")
+
+    def get_block_reason(self, obj):
+
+        if hasattr(obj, "block"):
+            return obj.block.reason
+
+        return None
+
+
+# =========================================================
+# PROPERTY CREATE SERIALIZER
+# =========================================================
+
 class PropertyCreateSerializer(serializers.ModelSerializer):
 
     # -------------------------
@@ -97,11 +276,12 @@ class PropertyCreateSerializer(serializers.ModelSerializer):
             "cover_photo_index",
         ]
 
-    # =========================
+    # =====================================================
     # LOCATION VALIDATION
-    # =========================
+    # =====================================================
 
     def validate_district(self, value):
+
         value = value.strip()
 
         if not value:
@@ -112,6 +292,7 @@ class PropertyCreateSerializer(serializers.ModelSerializer):
         return value
 
     def validate_city(self, value):
+
         value = value.strip()
 
         if not value:
@@ -121,9 +302,9 @@ class PropertyCreateSerializer(serializers.ModelSerializer):
 
         return value
 
-    # =========================
+    # =====================================================
     # AMENITY VALIDATION
-    # =========================
+    # =====================================================
 
     def validate_amenities(self, values):
 
@@ -151,9 +332,9 @@ class PropertyCreateSerializer(serializers.ModelSerializer):
 
         return cleaned
 
-    # =========================
+    # =====================================================
     # IMAGE VALIDATION
-    # =========================
+    # =====================================================
 
     def validate_images(self, images):
 
@@ -173,9 +354,9 @@ class PropertyCreateSerializer(serializers.ModelSerializer):
 
         return value
 
-    # =========================
+    # =====================================================
     # OBJECT VALIDATION
-    # =========================
+    # =====================================================
 
     def validate(self, attrs):
 
@@ -194,9 +375,9 @@ class PropertyCreateSerializer(serializers.ModelSerializer):
 
         return attrs
 
-    # =========================
+    # =====================================================
     # LOCATION RESOLUTION
-    # =========================
+    # =====================================================
 
     @staticmethod
     def resolve_district(state, district_name):
@@ -230,9 +411,9 @@ class PropertyCreateSerializer(serializers.ModelSerializer):
             name=city_name,
         )
 
-    # =========================
+    # =====================================================
     # AMENITY RESOLUTION
-    # =========================
+    # =====================================================
 
     @staticmethod
     def resolve_amenity(amenity_name, owner):
@@ -251,9 +432,9 @@ class PropertyCreateSerializer(serializers.ModelSerializer):
             created_by=owner,
         )
 
-    # =========================
+    # =====================================================
     # CREATE PROPERTY
-    # =========================
+    # =====================================================
 
     def create(self, validated_data):
 
