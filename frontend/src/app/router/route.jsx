@@ -44,7 +44,15 @@ const UserManagement = lazy(() =>
     import("../../features/admin/users/pages/UserManagement")
 );
 
-const AdminOverviewPage = lazy(() => import("../../features/admin/overview/pages/AdminOverview"))
+const AdminOverviewPage = lazy(() =>
+    import("../../features/admin/overview/pages/AdminOverview")
+);
+
+const AdminPropertiesPage = lazy(() =>
+    import("../../features/admin/properties/pages/AdminProperties")
+)
+
+
 // Loading fallback
 function PageLoader() {
     return (
@@ -74,11 +82,12 @@ function AppRoutes() {
                     <Route path="/admin" element={<AdminLayout />}>
                         <Route
                             index
-                            element={<Navigate to="users" replace />}
+                            element={<Navigate to="overview" replace />}
                         />
 
                         <Route path="users" element={<UserManagement />} />
                         <Route path="overview" element={<AdminOverviewPage />} />
+                        <Route path="properties" element={<AdminPropertiesPage />} />
                     </Route>
 
                     {/* Owner */}

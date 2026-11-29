@@ -1,3 +1,4 @@
+from .pagination import AdminPropertyPagination
 from .serializers import PropertyReadSerializer
 from .models import Property
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -238,6 +239,7 @@ class AdminPropertyListView(APIView):
 
     def get(self, request):
 
+        # Admin authorization
         if request.user.role != "ADMIN":
             return Response(
                 {
@@ -249,6 +251,7 @@ class AdminPropertyListView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        # Optimized queryset
         properties = (
             Property.objects
             .select_related(
@@ -266,12 +269,21 @@ class AdminPropertyListView(APIView):
             .order_by("-created_at")
         )
 
-        serializer = PropertyReadSerializer(
+        # Pagination
+        paginator = AdminPropertyPagination()
+
+        page = paginator.paginate_queryset(
             properties,
+            request,
+            view=self,
+        )
+
+        # Serialization
+        serializer = PropertyReadSerializer(
+            page,
             many=True,
         )
 
-        return Response(
-            serializer.data,
-            status=status.HTTP_200_OK,
+        return paginator.get_paginated_response(
+            serializer.data
         )

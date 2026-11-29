@@ -19,6 +19,43 @@ from .models import (
 # =========================================================
 # PROPERTY PHOTO READ SERIALIZER
 # =========================================================
+from rest_framework import serializers
+from django.contrib.auth import get_user_model
+
+from .models import Property, PropertyApproval
+
+User = get_user_model()
+
+
+# =========================================================
+# PROPERTY OWNER SERIALIZER
+# =========================================================
+
+class PropertyOwnerSerializer(serializers.ModelSerializer):
+
+    is_email_verified = serializers.BooleanField(read_only=True)
+    is_blocked = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "name",
+            "email",
+            "phone",
+            "profile_picture_url",
+            "role",
+            "is_active",
+            "is_email_verified",
+            "is_blocked",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+# =========================================================
+# PROPERTY PHOTO READ SERIALIZER
+# =========================================================
 
 class PropertyPhotoSerializer(serializers.ModelSerializer):
 
@@ -48,7 +85,6 @@ class PropertyAmenityReadSerializer(serializers.ModelSerializer):
         ]
 
     def get_name(self, obj):
-
         if obj.amenity:
             return obj.amenity.name
 
@@ -60,6 +96,8 @@ class PropertyAmenityReadSerializer(serializers.ModelSerializer):
 # =========================================================
 
 class PropertyReadSerializer(serializers.ModelSerializer):
+
+    owner = PropertyOwnerSerializer(read_only=True)
 
     photos = PropertyPhotoSerializer(
         many=True,
@@ -88,6 +126,9 @@ class PropertyReadSerializer(serializers.ModelSerializer):
             "id",
             "title",
             "description",
+
+            # Owner
+            "owner",
 
             # Location
             "state_name",
@@ -135,24 +176,16 @@ class PropertyReadSerializer(serializers.ModelSerializer):
     # -------------------------
 
     def get_city_name(self, obj):
-
-        if obj.city:
-            return obj.city.name
-
-        return None
+        return obj.city.name if obj.city else None
 
     def get_district_name(self, obj):
-
         if obj.city and obj.city.district:
             return obj.city.district.name
-
         return None
 
     def get_state_name(self, obj):
-
-        if obj.city and obj.city.district:
+        if obj.city and obj.city.district and obj.city.district.state:
             return obj.city.district.state.name
-
         return None
 
     # -------------------------
@@ -160,18 +193,14 @@ class PropertyReadSerializer(serializers.ModelSerializer):
     # -------------------------
 
     def get_approval_status(self, obj):
-
         try:
             return obj.approval.status
-
         except PropertyApproval.DoesNotExist:
             return None
 
     def get_rejection_reason(self, obj):
-
         try:
             return obj.approval.rejection_reason
-
         except PropertyApproval.DoesNotExist:
             return None
 
@@ -180,20 +209,16 @@ class PropertyReadSerializer(serializers.ModelSerializer):
     # -------------------------
 
     def get_is_blocked(self, obj):
-
         return hasattr(obj, "block")
 
     def get_block_reason(self, obj):
-
         if hasattr(obj, "block"):
             return obj.block.reason
-
         return None
-
-
 # =========================================================
 # PROPERTY CREATE SERIALIZER
 # =========================================================
+
 
 class PropertyCreateSerializer(serializers.ModelSerializer):
 
