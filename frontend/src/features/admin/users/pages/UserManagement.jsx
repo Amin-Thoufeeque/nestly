@@ -4,7 +4,7 @@ import {
   useState,
 } from "react";
 
-import { AdminNavbar } from "../../components/AdminNavbar";
+
 import UsersTable from "../components/UsersTable";
 import UserPagination from "../components/UserPagination";
 import UserFilters from "../components/UserFilters";
@@ -311,12 +311,6 @@ export default function UserManagement({
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#091512] text-[#d8e2dd]">
-
-      {/* ======================================================
-          NAVBAR
-      ====================================================== */}
-
-      <AdminNavbar />
 
       {/* ======================================================
           MAIN CONTENT

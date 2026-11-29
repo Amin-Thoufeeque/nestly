@@ -1,15 +1,26 @@
+
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
 
-// Lazy-loaded pages
+// =========================
+// AUTH
+// =========================
 const LoginPage = lazy(() => import("../../features/auth/pages/LoginPage"));
 const RegisterPage = lazy(() => import("../../features/auth/pages/RegisterPage"));
 const VerifyEmail = lazy(() => import("../../features/auth/pages/VerifyEmailPage"));
 const ForgotPassword = lazy(() => import("../../features/auth/pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("../../features/auth/pages/ResetPassword"));
-const AddPropertyPage = lazy(() =>
-    import("../../features/owner/properties/pages/AddProperty")
-);
+
+// =========================
+// GUEST
+// =========================
+const HomePage = lazy(() => import("../../features/guest/home/pages/Home"));
+
+// =========================
+// OWNER
+// =========================
+const OwnerLayout = lazy(() => import("../../features/owner/OwnerLayout"));
+
 const OverviewPage = lazy(() =>
     import("../../features/owner/overview/pages/Overview")
 );
@@ -18,18 +29,22 @@ const MyPropertiesPage = lazy(() =>
     import("../../features/owner/properties/pages/Properties")
 );
 
-const OwnerLayout = lazy(() =>
-    import("../../features/owner/OwnerLayout")
+const AddPropertyPage = lazy(() =>
+    import("../../features/owner/properties/pages/AddProperty")
+);
+
+// =========================
+// ADMIN
+// =========================
+const AdminLayout = lazy(() =>
+    import("../../features/admin/AdminLayout")
 );
 
 const UserManagement = lazy(() =>
     import("../../features/admin/users/pages/UserManagement")
 );
 
-const HomePage = lazy(() =>
-    import("../../features/guest/home/pages/Home")
-);
-
+const AdminOverviewPage = lazy(() => import("../../features/admin/overview/pages/AdminOverview"))
 // Loading fallback
 function PageLoader() {
     return (
@@ -44,6 +59,7 @@ function AppRoutes() {
         <BrowserRouter>
             <Suspense fallback={<PageLoader />}>
                 <Routes>
+
                     {/* Auth */}
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/register" element={<RegisterPage />} />
@@ -51,25 +67,43 @@ function AppRoutes() {
                     <Route path="/forgot-password" element={<ForgotPassword />} />
                     <Route path="/reset-password" element={<ResetPassword />} />
 
-                    {/* Admin */}
-                    <Route path="/admin" element={<UserManagement />} />
-
                     {/* Guest */}
                     <Route path="/home" element={<HomePage />} />
 
+                    {/* Admin */}
+                    <Route path="/admin" element={<AdminLayout />}>
+                        <Route
+                            index
+                            element={<Navigate to="users" replace />}
+                        />
+
+                        <Route path="users" element={<UserManagement />} />
+                        <Route path="overview" element={<AdminOverviewPage />} />
+                    </Route>
+
                     {/* Owner */}
                     <Route path="/owner" element={<OwnerLayout />}>
-                        <Route index element={<Navigate to="overview" replace />} />
+                        <Route
+                            index
+                            element={<Navigate to="overview" replace />}
+                        />
+
                         <Route path="overview" element={<OverviewPage />} />
                         <Route path="my-properties" element={<MyPropertiesPage />} />
                     </Route>
+
+                    {/* Owner Add Property */}
                     <Route
                         path="/owner/add-property"
                         element={<AddPropertyPage />}
                     />
 
                     {/* Fallback */}
-                    <Route path="*" element={<Navigate to="/login" replace />} />
+                    <Route
+                        path="*"
+                        element={<Navigate to="/login" replace />}
+                    />
+
                 </Routes>
             </Suspense>
         </BrowserRouter>
