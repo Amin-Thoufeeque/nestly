@@ -1,3 +1,24 @@
+from django.db.models import Prefetch
+from .serializers import PropertyDetailSerializer
+from .models import Property, PropertyPhoto, PropertyAmenity, AvailabilityBlock
+from rest_framework.exceptions import NotFound
+from rest_framework.permissions import AllowAny
+from rest_framework.generics import RetrieveAPIView
+from .serializers import PropertyReapplySerializer
+from .models import Property, PropertyApprovalHistory
+from .serializers import PropertyDeleteSerializer
+from django.shortcuts import get_object_or_404
+from .serializers import PropertyUpdateSerializer, PropertyReadSerializer
+from django.db import transaction
+from .serializers import AdminPropertyApprovalSerializer
+from .models import (
+    PropertyApproval,
+    PropertyApprovalHistory,
+    PropertyApprovalStatus,
+    PropertyApprovalAction,
+)
+from rest_framework.permissions import IsAdminUser
+from django.utils import timezone
 from .pagination import AdminPropertyPagination
 from .serializers import PropertyReadSerializer
 from .models import Property
@@ -287,3 +308,446 @@ class AdminPropertyListView(APIView):
         return paginator.get_paginated_response(
             serializer.data
         )
+
+# =========================================================
+# ADMIN PROPERTY APPROVAL VIEW
+# =========================================================
+
+
+class AdminPropertyApprovalView(APIView):
+
+    permission_classes = [IsAdminUser]
+
+    def get_queryset(self):
+        return PropertyApproval.objects.select_related(
+            "property",
+            "property__owner",
+            "property__city",
+            "property__city__district",
+            "property__city__district__state",
+            "reviewed_by",
+            "property__approval",
+            "property__block",
+        ).prefetch_related(
+            "property__property_amenities__amenity",
+            "property__photos",
+        )
+
+    # -----------------------------------------------------
+    # GET: LIST OR DETAIL
+    # -----------------------------------------------------
+
+    def get(self, request, pk=None):
+
+        queryset = self.get_queryset()
+
+        # Detail
+        if pk is not None:
+            approval = queryset.filter(pk=pk).first()
+
+            if not approval:
+                return Response(
+                    {"message": "Approval record not found."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            serializer = AdminPropertyApprovalSerializer(approval)
+
+            return Response(serializer.data)
+
+        # List with optional status filter
+        approval_status = request.query_params.get("status")
+
+        if approval_status:
+            approval_status = approval_status.upper()
+
+            valid_statuses = [
+                choice[0]
+                for choice in PropertyApprovalStatus.choices
+            ]
+
+            if approval_status not in valid_statuses:
+                return Response(
+                    {"message": "Invalid approval status."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            queryset = queryset.filter(status=approval_status)
+
+        queryset = queryset.order_by("-created_at")
+
+        serializer = AdminPropertyApprovalSerializer(
+            queryset,
+            many=True,
+        )
+
+        return Response(serializer.data)
+
+    # -----------------------------------------------------
+    # POST: APPROVE OR REJECT
+    # -----------------------------------------------------
+
+    def post(self, request, pk):
+
+        action = request.data.get("action", "").upper()
+        reason = request.data.get("reason", "").strip()
+
+        valid_actions = [
+            PropertyApprovalAction.APPROVED,
+            PropertyApprovalAction.REJECTED,
+        ]
+
+        if action not in valid_actions:
+            return Response(
+                {
+                    "message": (
+                        "Action must be APPROVED or REJECTED."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if action == PropertyApprovalAction.REJECTED and not reason:
+            return Response(
+                {
+                    "message": (
+                        "A rejection reason is required."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+
+            approval = self.get_queryset().filter(
+                pk=pk
+            ).select_for_update(of=("self",)).first()
+
+            if not approval:
+                return Response(
+                    {"message": "Approval record not found."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            if approval.status != PropertyApprovalStatus.PENDING:
+                return Response(
+                    {
+                        "message": (
+                            "This property has already been reviewed."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            now = timezone.now()
+
+            # ---------------------------------------------
+            # APPROVE
+            # ---------------------------------------------
+
+            if action == PropertyApprovalAction.APPROVED:
+
+                approval.status = PropertyApprovalStatus.APPROVED
+                approval.reviewed_by = request.user
+                approval.reviewed_at = now
+                approval.rejection_reason = None
+                approval.published_at = now
+
+                history_action = PropertyApprovalAction.APPROVED
+                history_reason = None
+
+            # ---------------------------------------------
+            # REJECT
+            # ---------------------------------------------
+
+            else:
+
+                approval.status = PropertyApprovalStatus.REJECTED
+                approval.reviewed_by = request.user
+                approval.reviewed_at = now
+                approval.rejection_reason = reason
+                approval.published_at = None
+
+                history_action = PropertyApprovalAction.REJECTED
+                history_reason = reason
+
+            approval.save()
+
+            # ---------------------------------------------
+            # APPROVAL HISTORY
+            # ---------------------------------------------
+
+            PropertyApprovalHistory.objects.create(
+                property=approval.property,
+                admin=request.user,
+                action=history_action,
+                reason=history_reason,
+            )
+
+        serializer = AdminPropertyApprovalSerializer(approval)
+
+        return Response(
+            {
+                "message": (
+                    "Property approved successfully."
+                    if action == PropertyApprovalAction.APPROVED
+                    else "Property rejected successfully."
+                ),
+                "approval": serializer.data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PropertyUpdateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+        property_obj = get_object_or_404(
+            Property.objects.select_related("owner"),
+            pk=pk,
+        )
+
+        user = request.user
+
+        # Admin can update any property
+        if user.is_staff:
+            pass
+
+        # Owner can update only their own property
+        elif user.role == "OWNER":
+            if property_obj.owner_id != user.id:
+                return Response(
+                    {
+                        "error": {
+                            "code": "PERMISSION_DENIED",
+                            "message": "You are not allowed to update this property.",
+                        }
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        # Other roles are not allowed
+        else:
+            return Response(
+                {
+                    "error": {
+                        "code": "PERMISSION_DENIED",
+                        "message": "You are not allowed to update properties.",
+                    }
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = PropertyUpdateSerializer(
+            property_obj,
+            data=request.data,
+            partial=True,
+            context={"request": request},
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        response_serializer = PropertyReadSerializer(
+            property_obj,
+            context={"request": request},
+        )
+
+        return Response(
+            {
+                "message": "Property updated successfully.",
+                "property": response_serializer.data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PropertyDeleteView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
+
+        property_obj = get_object_or_404(
+            Property.objects.select_related("owner"),
+            pk=pk,
+        )
+
+        user = request.user
+
+        # Admin can delete rejected properties
+        if user.is_staff:
+            pass
+
+        # Owner can delete only their own rejected properties
+        elif user.role == "OWNER":
+            if property_obj.owner_id != user.id:
+                return Response(
+                    {
+                        "error": {
+                            "code": "PERMISSION_DENIED",
+                            "message": (
+                                "You are not allowed to delete "
+                                "this property."
+                            ),
+                        }
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        else:
+            return Response(
+                {
+                    "error": {
+                        "code": "PERMISSION_DENIED",
+                        "message": (
+                            "You are not allowed to delete properties."
+                        ),
+                    }
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = PropertyDeleteSerializer(
+            instance=property_obj,
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.delete_property()
+
+        return Response(
+            {
+                "message": "Rejected property deleted successfully."
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PropertyReapplyView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+
+        property_obj = get_object_or_404(
+            Property.objects.select_related("owner"),
+            pk=pk,
+        )
+
+        user = request.user
+
+        # Admin can reapply any property
+        if user.is_staff:
+            pass
+
+        # Owner can reapply only their own property
+        elif user.role == "OWNER":
+            if property_obj.owner_id != user.id:
+                return Response(
+                    {
+                        "error": {
+                            "code": "PERMISSION_DENIED",
+                            "message": (
+                                "You are not allowed to reapply "
+                                "this property."
+                            ),
+                        }
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        else:
+            return Response(
+                {
+                    "error": {
+                        "code": "PERMISSION_DENIED",
+                        "message": (
+                            "You are not allowed to reapply "
+                            "properties."
+                        ),
+                    }
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = PropertyReapplySerializer(
+            instance=property_obj,
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        with transaction.atomic():
+            approval = serializer.save()
+
+            # Create approval history record
+            PropertyApprovalHistory.objects.create(
+                approval=approval,
+                action="REAPPLIED",
+                performed_by=user,
+                reason="Property resubmitted for approval.",
+            )
+
+        return Response(
+            {
+                "message": (
+                    "Property successfully resubmitted "
+                    "for approval."
+                ),
+                "approval_status": approval.status,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PropertyDetailView(RetrieveAPIView):
+    serializer_class = PropertyDetailSerializer
+    permission_classes = [AllowAny]
+    lookup_field = "pk"
+
+    def get_queryset(self):
+        return (
+            Property.objects
+            .select_related(
+                "owner",
+                "city",
+                "city__district",
+                "city__district__state",
+                "approval",
+                "block",
+            )
+            .prefetch_related(
+                "photos",
+                "property_amenities",
+                "availability_blocks",
+            )
+        )
+
+    def get_object(self):
+        queryset = self.get_queryset()
+        property_id = self.kwargs.get(self.lookup_field)
+
+        try:
+            property_obj = queryset.get(pk=property_id)
+        except Property.DoesNotExist:
+            raise NotFound("Property not found.")
+
+        user = self.request.user
+
+        # Admin can access any property
+        if user.is_authenticated and (
+            user.role == "ADMIN" or user.is_superuser
+        ):
+            return property_obj
+
+        # Owner can access their own property regardless of approval status
+        if user.is_authenticated and property_obj.owner_id == user.id:
+            return property_obj
+
+        # Public access: only approved, active and unblocked properties
+        if (
+            property_obj.operational_status == "ACTIVE"
+            and property_obj.approval.status == "APPROVED"
+            and not hasattr(property_obj, "block")
+        ):
+            return property_obj
+
+        raise NotFound("Property not found.")

@@ -18,7 +18,7 @@ import {
     House,
 } from "lucide-react";
 
-import { getAdminPropertiesApi } from "../api/PropertyApi";
+import { getAdminPropertiesApi } from "../api/propertyApi";
 import { useNavigate } from "react-router-dom";
 
 // ============================================================
@@ -558,7 +558,7 @@ export default function AdminPropertiesPage() {
 
                     <button
                         onClick={() =>
-                            navigate("/admin/properties/requests")
+                            navigate("/admin/property-approval")
                         }
                         className="inline-flex items-center justify-center gap-3 rounded-xl bg-[#ffa66e] px-5 py-3 font-medium text-[#17211c] transition hover:bg-[#ffb987]"
                     >

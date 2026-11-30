@@ -7,7 +7,12 @@ from .views import (
     PropertyCreateView,
     AmenitySuggestionView,
     OwnerPropertyListView,
-    AdminPropertyListView
+    AdminPropertyListView,
+    AdminPropertyApprovalView,
+    PropertyUpdateView,
+    PropertyDeleteView,
+    PropertyReapplyView,
+    PropertyDetailView
 )
 
 urlpatterns = [
@@ -52,4 +57,30 @@ urlpatterns = [
         AdminPropertyListView.as_view(),
         name="admin-properties",
     ),
+    path(
+        "admin/approvals/",
+        AdminPropertyApprovalView.as_view(),
+        name="admin-property-approvals",
+    ),
+    path(
+        "admin/approvals/<int:pk>/",
+        AdminPropertyApprovalView.as_view(),
+        name="admin-property-approval-detail",
+    ),
+    path(
+        "<int:pk>/update/",
+        PropertyUpdateView.as_view(),
+        name="property-update",
+    ),
+    path(
+        "<int:pk>/delete/",
+        PropertyDeleteView.as_view(),
+        name="property-delete",
+    ),
+    path(
+        "<int:pk>/reapply/",
+        PropertyReapplyView.as_view(),
+        name="property-reapply",
+    ),
+    path("<int:pk>/", PropertyDetailView.as_view(), name="property-detail"),
 ]

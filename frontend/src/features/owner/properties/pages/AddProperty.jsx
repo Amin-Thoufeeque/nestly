@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import StepProgress from "../components/add-property/StepProgress";
-import StepBasicInfo from "../components/add-property/StepBasicInfo";
-import StepLocation from "../components/add-property/StepLocation";
-import StepAmenities from "../components/add-property/StepAmenities";
-import StepPhotos from "../components/add-property/StepPhotos";
-import StepSpatialSpecs from "../components/add-property/StepSpatialSpecs";
-import StepHouseRules from "../components/add-property/StepHouseRules";
-import StepNightlyRates from "../components/add-property/StepNightlyRates";
-import StepReview from "../components/add-property/StepReviewAndPublish";
-import WizardFooter from "../components/add-property/WizardFooter";
+import StepProgress from "../../../shared/components/add-update-property/StepProgress";
+import StepBasicInfo from "../../../shared/components/add-update-property/StepBasicInfo";
+import StepLocation from "../../../shared/components/add-update-property/StepLocation";
+import StepAmenities from "../../../shared/components/add-update-property/StepAmenities";
+import StepPhotos from "../../../shared/components/add-update-property/StepPhotos";
+import StepSpatialSpecs from "../../../shared/components/add-update-property/StepSpatialSpecs";
+import StepHouseRules from "../../../shared/components/add-update-property/StepHouseRules";
+import StepNightlyRates from "../../../shared/components/add-update-property/StepNightlyRates";
+import StepReview from "../../../shared/components/add-update-property/StepReviewAndPublish";
+import WizardFooter from "../../../shared/components/add-update-property/WizardFooter";
 
 import { createPropertyApi } from "../api/propertyApi";
 import { validatePropertyStep } from "../utils/PropertyValidation";
