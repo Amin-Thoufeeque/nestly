@@ -1,6 +1,8 @@
-from django.db.models import Prefetch
+from .serializers import (
+    PropertyUpdateSerializer,
+    PropertyReadSerializer,
+)
 from .serializers import PropertyDetailSerializer
-from .models import Property, PropertyPhoto, PropertyAmenity, AvailabilityBlock
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.generics import RetrieveAPIView
@@ -500,9 +502,11 @@ class AdminPropertyApprovalView(APIView):
 
 
 class PropertyUpdateView(APIView):
+
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, pk):
+
         property_obj = get_object_or_404(
             Property.objects.select_related("owner"),
             pk=pk,
@@ -510,34 +514,41 @@ class PropertyUpdateView(APIView):
 
         user = request.user
 
-        # Admin can update any property
+        # -------------------------------------------------
+        # PERMISSIONS
+        # -------------------------------------------------
+
         if user.is_staff:
+
+            # Admin can update any property
             pass
 
-        # Owner can update only their own property
-        elif user.role == "OWNER":
-            if property_obj.owner_id != user.id:
-                return Response(
-                    {
-                        "error": {
-                            "code": "PERMISSION_DENIED",
-                            "message": "You are not allowed to update this property.",
-                        }
-                    },
-                    status=status.HTTP_403_FORBIDDEN,
-                )
+        elif (
+            user.role == "OWNER"
+            and property_obj.owner_id == user.id
+        ):
 
-        # Other roles are not allowed
+            # Owner can update their own property
+            pass
+
         else:
+
             return Response(
                 {
                     "error": {
                         "code": "PERMISSION_DENIED",
-                        "message": "You are not allowed to update properties.",
+                        "message": (
+                            "You are not allowed to "
+                            "update this property."
+                        ),
                     }
                 },
                 status=status.HTTP_403_FORBIDDEN,
             )
+
+        # -------------------------------------------------
+        # SERIALIZATION
+        # -------------------------------------------------
 
         serializer = PropertyUpdateSerializer(
             property_obj,
@@ -546,8 +557,15 @@ class PropertyUpdateView(APIView):
             context={"request": request},
         )
 
-        serializer.is_valid(raise_exception=True)
+        serializer.is_valid(
+            raise_exception=True,
+        )
+
         serializer.save()
+
+        # -------------------------------------------------
+        # RESPONSE
+        # -------------------------------------------------
 
         response_serializer = PropertyReadSerializer(
             property_obj,

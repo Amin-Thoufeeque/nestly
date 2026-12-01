@@ -2,6 +2,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
 
+
 // =========================
 // AUTH
 // =========================
@@ -56,7 +57,7 @@ const PropertyApprovalPage = lazy(() =>
     import("../../features/admin/properties/pages/PropertyApproval")
 )
 
-
+const UpdatePropertyPage = lazy(() => import("../../features/shared/pages/UpdatePropertyPage"))
 // Loading fallback
 function PageLoader() {
     return (
@@ -112,7 +113,10 @@ function AppRoutes() {
                         path="/owner/add-property"
                         element={<AddPropertyPage />}
                     />
-
+                    <Route
+                        path="/update/property/:propertyId"
+                        element={<UpdatePropertyPage />}
+                    />
                     {/* Fallback */}
                     <Route
                         path="*"

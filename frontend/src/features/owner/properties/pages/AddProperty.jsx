@@ -13,7 +13,7 @@ import StepReview from "../../../shared/components/add-update-property/StepRevie
 import WizardFooter from "../../../shared/components/add-update-property/WizardFooter";
 
 import { createPropertyApi } from "../api/propertyApi";
-import { validatePropertyStep } from "../utils/PropertyValidation";
+import { validatePropertyStep } from "../../../shared/utils/PropertyValidation";
 import { buildPropertyFormData } from "../utils/PropertyFormData";
 
 const STEPS = [

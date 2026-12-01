@@ -273,7 +273,7 @@ export default function MyPropertiesPage() {
 
     const handleEdit = (property) => {
         // Replace this route with your edit-property route when implemented.
-        navigate(`/owner/properties/${property.id}/edit`);
+        navigate(`/update/property/${property.id}`);
     };
 
     const handleDetails = (property) => {

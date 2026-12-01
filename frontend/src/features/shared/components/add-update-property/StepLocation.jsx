@@ -2,14 +2,13 @@ import { useEffect, useState } from "react";
 import FormField from "./shared/FormField";
 
 import {
+    getCitySuggestionsApi,
     getStatesApi,
     getDistrictSuggestionsApi,
-    getCitySuggestionsApi,
-} from "../../api/propertyApi";
+} from "../../api/getLocationSuggestionApi";
 
 export default function StepLocation({ data, update }) {
     const [states, setStates] = useState([]);
-
     const [districtSuggestions, setDistrictSuggestions] = useState([]);
     const [citySuggestions, setCitySuggestions] = useState([]);
 
@@ -19,47 +18,117 @@ export default function StepLocation({ data, update }) {
 
     const [showDistrictSuggestions, setShowDistrictSuggestions] =
         useState(false);
-
     const [showCitySuggestions, setShowCitySuggestions] =
         useState(false);
 
     const [locationError, setLocationError] = useState("");
 
     // =========================
+    // NORMALIZE EXISTING VALUES
+    // =========================
+
+    const stateValue =
+        typeof data.state === "object" && data.state !== null
+            ? String(data.state.id ?? "")
+            : String(data.state ?? "");
+
+    const districtValue =
+        typeof data.district === "object" && data.district !== null
+            ? data.district.name ?? ""
+            : data.district ?? "";
+
+    const cityValue =
+        typeof data.city === "object" && data.city !== null
+            ? data.city.name ?? ""
+            : data.city ?? "";
+
+    const localityValue = data.locality ?? "";
+    const addressValue = data.full_address ?? "";
+    const pinCodeValue = data.pin_code ?? "";
+    const latitudeValue = data.latitude ?? "";
+    const longitudeValue = data.longitude ?? "";
+
+    // =========================
     // FETCH STATES
     // =========================
 
     useEffect(() => {
+        let cancelled = false;
+
         const fetchStates = async () => {
             setLoadingStates(true);
             setLocationError("");
 
             try {
                 const response = await getStatesApi();
-                setStates(response);
+
+                if (!cancelled) {
+                    setStates(
+                        Array.isArray(response) ? response : []
+                    );
+                }
             } catch (error) {
-                console.error("Failed to fetch states:", error);
-                setLocationError("Failed to load states.");
+                if (!cancelled) {
+                    console.error("Failed to fetch states:", error);
+                    setLocationError("Failed to load states.");
+                }
             } finally {
-                setLoadingStates(false);
+                if (!cancelled) {
+                    setLoadingStates(false);
+                }
             }
         };
 
         fetchStates();
+
+        return () => {
+            cancelled = true;
+        };
     }, []);
+
+    // =========================
+    // NORMALIZE STATE TO ID
+    // =========================
+
+    useEffect(() => {
+        if (!states.length || !data.state) return;
+
+        // State already exists as an ID
+        const existingId = states.find(
+            (state) => String(state.id) === stateValue
+        );
+
+        if (existingId) return;
+
+        // If backend returns state object or state name
+        const stateName =
+            typeof data.state === "object" && data.state !== null
+                ? data.state.name
+                : data.state;
+
+        const matchedState = states.find(
+            (state) =>
+                state.name?.toLowerCase() ===
+                String(stateName).toLowerCase()
+        );
+
+        if (matchedState) {
+            update("state", String(matchedState.id));
+        }
+    }, [states, data.state]);
 
     // =========================
     // FETCH DISTRICT SUGGESTIONS
     // =========================
 
     useEffect(() => {
-        const stateId = data.state;
-        const search = data.district?.trim();
+        const search = districtValue.trim();
 
         setDistrictSuggestions([]);
 
-        if (!stateId || !search || search.length < 2) {
+        if (!stateValue || search.length < 2) {
             setShowDistrictSuggestions(false);
+            setLoadingDistricts(false);
             return;
         }
 
@@ -70,13 +139,14 @@ export default function StepLocation({ data, update }) {
 
             try {
                 const response = await getDistrictSuggestionsApi(
-                    stateId,
+                    stateValue,
                     search
                 );
 
                 if (!cancelled) {
-                    setDistrictSuggestions(response);
-                    setShowDistrictSuggestions(true);
+                    setDistrictSuggestions(
+                        Array.isArray(response) ? response : []
+                    );
                 }
             } catch (error) {
                 if (!cancelled) {
@@ -97,27 +167,25 @@ export default function StepLocation({ data, update }) {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [data.state, data.district]);
+    }, [stateValue, districtValue]);
 
     // =========================
     // FETCH CITY SUGGESTIONS
     // =========================
 
     useEffect(() => {
-        const stateId = data.state;
-        const district = data.district?.trim();
-        const search = data.city?.trim();
+        const district = districtValue.trim();
+        const search = cityValue.trim();
 
         setCitySuggestions([]);
 
         if (
-            !stateId ||
-            !district ||
+            !stateValue ||
             district.length < 2 ||
-            !search ||
             search.length < 2
         ) {
             setShowCitySuggestions(false);
+            setLoadingCities(false);
             return;
         }
 
@@ -128,14 +196,15 @@ export default function StepLocation({ data, update }) {
 
             try {
                 const response = await getCitySuggestionsApi(
-                    stateId,
+                    stateValue,
                     district,
                     search
                 );
 
                 if (!cancelled) {
-                    setCitySuggestions(response);
-                    setShowCitySuggestions(true);
+                    setCitySuggestions(
+                        Array.isArray(response) ? response : []
+                    );
                 }
             } catch (error) {
                 if (!cancelled) {
@@ -156,7 +225,7 @@ export default function StepLocation({ data, update }) {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [data.state, data.district, data.city]);
+    }, [stateValue, districtValue, cityValue]);
 
     // =========================
     // HANDLERS
@@ -212,7 +281,7 @@ export default function StepLocation({ data, update }) {
 
             <FormField label="State / Union Territory" required>
                 <select
-                    value={data.state}
+                    value={stateValue}
                     onChange={handleStateChange}
                     disabled={loadingStates}
                     className={inputClass}
@@ -226,7 +295,7 @@ export default function StepLocation({ data, update }) {
                     {states.map((state) => (
                         <option
                             key={state.id}
-                            value={state.id}
+                            value={String(state.id)}
                         >
                             {state.name}
                         </option>
@@ -241,24 +310,19 @@ export default function StepLocation({ data, update }) {
                     <input
                         type="text"
                         maxLength={100}
-                        value={data.district}
+                        value={districtValue}
                         onChange={handleDistrictChange}
                         onFocus={() => {
                             if (
-                                data.state &&
-                                data.district?.trim().length >= 2
+                                stateValue &&
+                                districtValue.trim().length >= 2
                             ) {
                                 setShowDistrictSuggestions(true);
                             }
                         }}
-                        onBlur={() => {
-                            setTimeout(() => {
-                                setShowDistrictSuggestions(false);
-                            }, 150);
-                        }}
-                        disabled={!data.state}
+                        disabled={!stateValue}
                         placeholder={
-                            data.state
+                            stateValue
                                 ? "Search or enter district"
                                 : "Select state first"
                         }
@@ -274,16 +338,23 @@ export default function StepLocation({ data, update }) {
                     {showDistrictSuggestions &&
                         districtSuggestions.length > 0 && (
                             <SuggestionList>
-                                {districtSuggestions.map((district) => (
-                                    <SuggestionItem
-                                        key={district.id}
-                                        onClick={() =>
-                                            selectDistrict(district)
-                                        }
-                                    >
-                                        {district.name}
-                                    </SuggestionItem>
-                                ))}
+                                {districtSuggestions.map(
+                                    (district) => (
+                                        <SuggestionItem
+                                            key={district.id}
+                                            onMouseDown={(e) =>
+                                                e.preventDefault()
+                                            }
+                                            onClick={() =>
+                                                selectDistrict(
+                                                    district
+                                                )
+                                            }
+                                        >
+                                            {district.name}
+                                        </SuggestionItem>
+                                    )
+                                )}
                             </SuggestionList>
                         )}
                 </div>
@@ -300,27 +371,25 @@ export default function StepLocation({ data, update }) {
                     <input
                         type="text"
                         maxLength={100}
-                        value={data.city}
+                        value={cityValue}
                         onChange={handleCityChange}
                         onFocus={() => {
                             if (
-                                data.state &&
-                                data.district?.trim() &&
-                                data.city?.trim().length >= 2
+                                stateValue &&
+                                districtValue.trim() &&
+                                cityValue.trim().length >= 2
                             ) {
                                 setShowCitySuggestions(true);
                             }
                         }}
-                        onBlur={() => {
-                            setTimeout(() => {
-                                setShowCitySuggestions(false);
-                            }, 150);
-                        }}
-                        disabled={!data.state || !data.district.trim()}
+                        disabled={
+                            !stateValue ||
+                            !districtValue.trim()
+                        }
                         placeholder={
-                            !data.state
+                            !stateValue
                                 ? "Select state first"
-                                : !data.district.trim()
+                                : !districtValue.trim()
                                     ? "Enter district first"
                                     : "Search or enter city"
                         }
@@ -339,6 +408,9 @@ export default function StepLocation({ data, update }) {
                                 {citySuggestions.map((city) => (
                                     <SuggestionItem
                                         key={city.id}
+                                        onMouseDown={(e) =>
+                                            e.preventDefault()
+                                        }
                                         onClick={() =>
                                             selectCity(city)
                                         }
@@ -369,7 +441,7 @@ export default function StepLocation({ data, update }) {
                 <input
                     type="text"
                     maxLength={150}
-                    value={data.locality}
+                    value={localityValue}
                     onChange={(e) =>
                         update("locality", e.target.value)
                     }
@@ -383,7 +455,7 @@ export default function StepLocation({ data, update }) {
             <FormField label="Full Address" required>
                 <textarea
                     maxLength={500}
-                    value={data.full_address}
+                    value={addressValue}
                     onChange={(e) =>
                         update("full_address", e.target.value)
                     }
@@ -400,7 +472,7 @@ export default function StepLocation({ data, update }) {
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
-                    value={data.pin_code}
+                    value={pinCodeValue}
                     onChange={(e) =>
                         update(
                             "pin_code",
@@ -438,9 +510,12 @@ export default function StepLocation({ data, update }) {
                             step="any"
                             min="-90"
                             max="90"
-                            value={data.latitude}
+                            value={latitudeValue}
                             onChange={(e) =>
-                                update("latitude", e.target.value)
+                                update(
+                                    "latitude",
+                                    e.target.value
+                                )
                             }
                             placeholder="e.g. 10.123456"
                             className={inputClass}
@@ -455,22 +530,22 @@ export default function StepLocation({ data, update }) {
                             step="any"
                             min="-180"
                             max="180"
-                            value={data.longitude}
+                            value={longitudeValue}
                             onChange={(e) =>
-                                update("longitude", e.target.value)
+                                update(
+                                    "longitude",
+                                    e.target.value
+                                )
                             }
                             placeholder="e.g. 76.123456"
                             className={inputClass}
                         />
                     </FormField>
-
                 </div>
             </div>
-
         </div>
     );
 }
-
 
 // =========================
 // REUSABLE COMPONENTS
@@ -484,10 +559,11 @@ function SuggestionList({ children }) {
     );
 }
 
-function SuggestionItem({ children, onClick }) {
+function SuggestionItem({ children, onClick, onMouseDown }) {
     return (
         <button
             type="button"
+            onMouseDown={onMouseDown}
             onClick={onClick}
             className="w-full px-4 py-3 text-left text-sm text-[#dce2dd] transition hover:bg-[#1c2925]"
         >
@@ -495,7 +571,6 @@ function SuggestionItem({ children, onClick }) {
         </button>
     );
 }
-
 
 // =========================
 // STYLES

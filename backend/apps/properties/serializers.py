@@ -1,3 +1,4 @@
+from django.db import transaction, models
 from .models import AvailabilityBlock
 from .models import Property
 import cloudinary.uploader
@@ -645,9 +646,9 @@ class AdminPropertyApprovalSerializer(serializers.ModelSerializer):
 
 class PropertyUpdateSerializer(serializers.ModelSerializer):
 
-    # -------------------------
+    # =====================================================
     # LOCATION
-    # -------------------------
+    # =====================================================
 
     state = serializers.PrimaryKeyRelatedField(
         queryset=State.objects.all(),
@@ -666,9 +667,9 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
         required=False,
     )
 
-    # -------------------------
+    # =====================================================
     # AMENITIES
-    # -------------------------
+    # =====================================================
 
     amenities = serializers.ListField(
         child=serializers.CharField(max_length=100),
@@ -676,9 +677,9 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
         write_only=True,
     )
 
-    # -------------------------
+    # =====================================================
     # PHOTOS
-    # -------------------------
+    # =====================================================
 
     new_images = serializers.ListField(
         child=serializers.ImageField(),
@@ -704,6 +705,7 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Property
+
         fields = [
             "title",
             "description",
@@ -740,10 +742,11 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
         ]
 
     # =====================================================
-    # VALIDATION
+    # FIELD VALIDATION
     # =====================================================
 
     def validate_district(self, value):
+
         value = value.strip()
 
         if not value:
@@ -754,6 +757,7 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
         return value
 
     def validate_city(self, value):
+
         value = value.strip()
 
         if not value:
@@ -813,24 +817,38 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
 
+        instance = self.instance
+
         new_images = attrs.get("new_images", [])
+        remove_photo_ids = attrs.get("remove_photo_ids", [])
+
+        cover_photo_id = attrs.get("cover_photo_id")
         cover_photo_index = attrs.get("cover_photo_index")
 
-        if (
-            cover_photo_index is not None
-            and cover_photo_index >= len(new_images)
-        ):
-            raise serializers.ValidationError({
-                "cover_photo_index": (
-                    "Cover photo index must correspond "
-                    "to one of the newly uploaded images."
-                )
-            })
+        # -------------------------------------------------
+        # Cover photo index
+        # -------------------------------------------------
+
+        if cover_photo_index is not None:
+
+            if cover_photo_index >= len(new_images):
+
+                raise serializers.ValidationError({
+                    "cover_photo_index": (
+                        "Cover photo index must correspond "
+                        "to one of the newly uploaded images."
+                    )
+                })
+
+        # -------------------------------------------------
+        # Cover photo selection conflict
+        # -------------------------------------------------
 
         if (
-            "cover_photo_id" in attrs
-            and "cover_photo_index" in attrs
+            cover_photo_id is not None
+            and cover_photo_index is not None
         ):
+
             raise serializers.ValidationError({
                 "cover_photo_id": (
                     "Specify either cover_photo_id or "
@@ -838,45 +856,47 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
                 )
             })
 
-        remove_photo_ids = attrs.get(
-            "remove_photo_ids",
-            [],
-        )
+        # -------------------------------------------------
+        # Duplicate removal IDs
+        # -------------------------------------------------
 
         if len(remove_photo_ids) != len(set(remove_photo_ids)):
+
             raise serializers.ValidationError({
                 "remove_photo_ids": (
                     "Duplicate photo IDs are not allowed."
                 )
             })
 
-        instance = self.instance
+        # -------------------------------------------------
+        # Validate removed photos
+        # -------------------------------------------------
 
-        if instance and remove_photo_ids:
+        existing_photo_ids = set(
+            instance.photos.values_list("id", flat=True)
+        )
 
-            existing_ids = set(
-                instance.photos.values_list("id", flat=True)
-            )
+        invalid_ids = (
+            set(remove_photo_ids) - existing_photo_ids
+        )
 
-            invalid_ids = (
-                set(remove_photo_ids) - existing_ids
-            )
+        if invalid_ids:
 
-            if invalid_ids:
-                raise serializers.ValidationError({
-                    "remove_photo_ids": (
-                        "One or more photo IDs do not belong "
-                        "to this property."
-                    )
-                })
+            raise serializers.ValidationError({
+                "remove_photo_ids": (
+                    "One or more photo IDs do not belong "
+                    "to this property."
+                )
+            })
 
-        if instance and "cover_photo_id" in attrs:
+        # -------------------------------------------------
+        # Cover photo ID validation
+        # -------------------------------------------------
 
-            cover_photo_id = attrs["cover_photo_id"]
+        if cover_photo_id is not None:
 
-            if not instance.photos.filter(
-                id=cover_photo_id
-            ).exists():
+            if cover_photo_id not in existing_photo_ids:
+
                 raise serializers.ValidationError({
                     "cover_photo_id": (
                         "This photo does not belong to the property."
@@ -884,12 +904,31 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
                 })
 
             if cover_photo_id in remove_photo_ids:
+
                 raise serializers.ValidationError({
                     "cover_photo_id": (
                         "You cannot select a photo for the cover "
                         "that is being removed."
                     )
                 })
+
+        # -------------------------------------------------
+        # Minimum photo count
+        # -------------------------------------------------
+
+        resulting_photo_count = (
+            len(existing_photo_ids)
+            - len(remove_photo_ids)
+            + len(new_images)
+        )
+
+        if resulting_photo_count < 4:
+
+            raise serializers.ValidationError({
+                "images": (
+                    "A property must have at least 4 photos."
+                )
+            })
 
         return attrs
 
@@ -901,34 +940,41 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
 
         instance = self.instance
 
+        current_city = instance.city
+
+        current_district = (
+            current_city.district
+            if current_city
+            else None
+        )
+
+        current_state = (
+            current_district.state
+            if current_district
+            else None
+        )
+
         state = validated_data.pop(
             "state",
-            instance.city.district.state
-            if instance.city and instance.city.district
-            else None,
+            current_state,
         )
 
         district_name = validated_data.pop(
             "district",
-            instance.city.district.name
-            if instance.city and instance.city.district
+            current_district.name
+            if current_district
             else None,
         )
 
         city_name = validated_data.pop(
             "city",
-            instance.city.name if instance.city else None,
+            current_city.name
+            if current_city
+            else None,
         )
 
-        # If no location fields are being changed
-        if (
-            "state" not in self.initial_data
-            and "district" not in self.initial_data
-            and "city" not in self.initial_data
-        ):
-            return instance.city
-
         if not state or not district_name or not city_name:
+
             raise serializers.ValidationError({
                 "location": (
                     "State, district and city are required "
@@ -952,11 +998,16 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
     # AMENITY RESOLUTION
     # =====================================================
 
-    def update_amenities(self, property_instance, amenity_names):
+    def update_amenities(
+        self,
+        property_instance,
+        amenity_names,
+    ):
 
         owner = property_instance.owner
 
-        property_instance.property_amenities.all().delete()
+        # Resolve first before deleting existing relationships
+        resolved_amenities = []
 
         for amenity_name in amenity_names:
 
@@ -965,10 +1016,42 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
                 owner,
             )
 
-            PropertyAmenity.objects.get_or_create(
-                property=property_instance,
-                amenity=amenity,
-            )
+            resolved_amenities.append(amenity)
+
+        # Replace existing relationships
+        property_instance.property_amenities.all().delete()
+
+        PropertyAmenity.objects.bulk_create(
+            [
+                PropertyAmenity(
+                    property=property_instance,
+                    amenity=amenity,
+                )
+                for amenity in resolved_amenities
+            ]
+        )
+
+    # =====================================================
+    # CLOUDINARY CLEANUP
+    # =====================================================
+
+    @staticmethod
+    def delete_cloudinary_images(public_ids):
+
+        for public_id in public_ids:
+
+            try:
+
+                cloudinary.uploader.destroy(
+                    public_id,
+                    resource_type="image",
+                )
+
+            except Exception:
+
+                # Database remains committed.
+                # Failed deletion can be retried later.
+                pass
 
     # =====================================================
     # PHOTO MANAGEMENT
@@ -987,9 +1070,9 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
 
         try:
 
-            # ---------------------------------------------
+            # -------------------------------------------------
             # UPLOAD NEW IMAGES
-            # ---------------------------------------------
+            # -------------------------------------------------
 
             for image in new_images:
 
@@ -1004,16 +1087,16 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
                     "public_id": upload_result["public_id"],
                 })
 
-            # ---------------------------------------------
+            # -------------------------------------------------
             # REMOVE EXISTING PHOTOS
-            # ---------------------------------------------
+            # -------------------------------------------------
 
             photos_to_remove = property_instance.photos.filter(
                 id__in=remove_photo_ids,
             )
 
             removed_cover = photos_to_remove.filter(
-                is_cover=True
+                is_cover=True,
             ).exists()
 
             removed_public_ids = list(
@@ -1025,13 +1108,13 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
 
             photos_to_remove.delete()
 
-            # ---------------------------------------------
+            # -------------------------------------------------
             # ADD NEW PHOTOS
-            # ---------------------------------------------
+            # -------------------------------------------------
 
             current_max_order = (
                 property_instance.photos.aggregate(
-                    max_order=models.Max("display_order")
+                    max_order=models.Max("display_order"),
                 )["max_order"] or -1
             )
 
@@ -1050,65 +1133,72 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
                 )
 
             created_photos = PropertyPhoto.objects.bulk_create(
-                new_photo_objects
+                new_photo_objects,
             )
 
-            # ---------------------------------------------
+            # -------------------------------------------------
             # COVER PHOTO SELECTION
-            # ---------------------------------------------
+            # -------------------------------------------------
 
             if cover_photo_id is not None:
 
                 property_instance.photos.update(
-                    is_cover=False
+                    is_cover=False,
                 )
 
                 property_instance.photos.filter(
-                    id=cover_photo_id
-                ).update(is_cover=True)
+                    id=cover_photo_id,
+                ).update(
+                    is_cover=True,
+                )
 
             elif cover_photo_index is not None:
 
                 property_instance.photos.update(
-                    is_cover=False
+                    is_cover=False,
                 )
 
                 new_cover = created_photos[cover_photo_index]
 
                 new_cover.is_cover = True
-                new_cover.save(update_fields=["is_cover"])
+
+                new_cover.save(
+                    update_fields=["is_cover"],
+                )
 
             elif removed_cover:
 
-                # If the old cover was removed, select a fallback.
-                fallback_photo = property_instance.photos.order_by(
-                    "display_order"
-                ).first()
+                fallback_photo = (
+                    property_instance.photos.order_by(
+                        "display_order",
+                    ).first()
+                )
 
                 if fallback_photo:
 
                     property_instance.photos.update(
-                        is_cover=False
+                        is_cover=False,
                     )
 
                     fallback_photo.is_cover = True
+
                     fallback_photo.save(
-                        update_fields=["is_cover"]
+                        update_fields=["is_cover"],
                     )
 
-            # ---------------------------------------------
-            # CLOUDINARY DELETE
-            # ---------------------------------------------
+            # -------------------------------------------------
+            # DELETE CLOUDINARY IMAGES AFTER DB COMMIT
+            # -------------------------------------------------
 
-            for public_id in removed_public_ids:
+            if removed_public_ids:
 
-                try:
-                    cloudinary.uploader.destroy(
-                        public_id,
-                        resource_type="image",
+                transaction.on_commit(
+                    lambda public_ids=removed_public_ids: (
+                        self.delete_cloudinary_images(
+                            public_ids,
+                        )
                     )
-                except Exception:
-                    pass
+                )
 
         except Exception:
 
@@ -1116,22 +1206,23 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
             for image_data in uploaded_images:
 
                 try:
+
                     cloudinary.uploader.destroy(
                         image_data["public_id"],
                         resource_type="image",
                     )
+
                 except Exception:
                     pass
 
             raise
 
     # =====================================================
-    # UPDATE PROPERTY
+    # UPDATE
     # =====================================================
 
     def update(self, instance, validated_data):
 
-        # Extract non-model fields
         amenity_names = validated_data.pop(
             "amenities",
             None,
@@ -1162,67 +1253,61 @@ class PropertyUpdateSerializer(serializers.ModelSerializer):
             for field in ["state", "district", "city"]
         )
 
-        uploaded_images = []
+        with transaction.atomic():
 
-        try:
+            # -------------------------------------------------
+            # LOCATION
+            # -------------------------------------------------
 
-            with transaction.atomic():
+            if location_changed:
 
-                # -----------------------------------------
-                # LOCATION
-                # -----------------------------------------
+                city = self.resolve_location(
+                    validated_data,
+                )
 
-                if location_changed:
+                instance.city = city
 
-                    city = self.resolve_location(
-                        validated_data
-                    )
+            # -------------------------------------------------
+            # MODEL FIELDS
+            # -------------------------------------------------
 
-                    instance.city = city
+            for attr, value in validated_data.items():
 
-                # -----------------------------------------
-                # UPDATE MODEL FIELDS
-                # -----------------------------------------
+                setattr(instance, attr, value)
 
-                for attr, value in validated_data.items():
-                    setattr(instance, attr, value)
+            instance.save()
 
-                instance.save()
+            # -------------------------------------------------
+            # AMENITIES
+            # -------------------------------------------------
 
-                # -----------------------------------------
-                # AMENITIES
-                # -----------------------------------------
+            if amenity_names is not None:
 
-                if amenity_names is not None:
+                self.update_amenities(
+                    instance,
+                    amenity_names,
+                )
 
-                    self.update_amenities(
-                        instance,
-                        amenity_names,
-                    )
+            # -------------------------------------------------
+            # PHOTOS
+            # -------------------------------------------------
 
-                # -----------------------------------------
-                # PHOTOS
-                # -----------------------------------------
+            if (
+                new_images
+                or remove_photo_ids
+                or cover_photo_id is not None
+                or cover_photo_index is not None
+            ):
 
-                if (
-                    new_images
-                    or remove_photo_ids
-                    or cover_photo_id is not None
-                    or cover_photo_index is not None
-                ):
+                self.update_photos(
+                    property_instance=instance,
+                    new_images=new_images,
+                    remove_photo_ids=remove_photo_ids,
+                    cover_photo_id=cover_photo_id,
+                    cover_photo_index=cover_photo_index,
+                )
 
-                    self.update_photos(
-                        property_instance=instance,
-                        new_images=new_images,
-                        remove_photo_ids=remove_photo_ids,
-                        cover_photo_id=cover_photo_id,
-                        cover_photo_index=cover_photo_index,
-                    )
-
-                return instance
-
-        except Exception:
-            raise
+        return instance
 
 
 class PropertyDeleteSerializer(serializers.Serializer):
@@ -1341,7 +1426,6 @@ class AvailabilityBlockReadSerializer(serializers.ModelSerializer):
 class PropertyDetailSerializer(PropertyReadSerializer):
 
     availability_blocks = AvailabilityBlockReadSerializer(
-        source="availability_blocks",
         many=True,
         read_only=True,
     )

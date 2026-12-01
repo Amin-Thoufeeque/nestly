@@ -74,7 +74,53 @@ export function validatePropertyStep(step, data) {
         // =========================
         // PHOTOS
         // =========================
-        case 3:
+        case 3: {
+            const isUpdateMode =
+                Array.isArray(data.existing_images) &&
+                Array.isArray(data.new_images);
+
+            // UPDATE PROPERTY
+            if (isUpdateMode) {
+                const removedIds = data.remove_photo_ids ?? [];
+
+                const remainingExistingImages = data.existing_images.filter(
+                    (photo) => !removedIds.includes(photo.id)
+                );
+
+                const totalImages =
+                    remainingExistingImages.length +
+                    data.new_images.length;
+
+                if (totalImages < 4) {
+                    return "You must have at least 4 images.";
+                }
+
+                if (totalImages > 10) {
+                    return "You can have a maximum of 10 images.";
+                }
+
+                // A cover must either be an existing photo
+                // or a newly uploaded photo.
+                const hasExistingCover =
+                    data.cover_photo_id &&
+                    remainingExistingImages.some(
+                        (photo) => photo.id === data.cover_photo_id
+                    );
+
+                const hasNewCover =
+                    data.cover_photo_index !== null &&
+                    data.cover_photo_index !== undefined &&
+                    data.cover_photo_index >= 0 &&
+                    data.cover_photo_index < data.new_images.length;
+
+                if (!hasExistingCover && !hasNewCover) {
+                    return "Please select a valid cover photo.";
+                }
+
+                return "";
+            }
+
+            // ADD PROPERTY
             if (!data.images || data.images.length < 4) {
                 return "You must upload at least 4 images.";
             }
@@ -91,7 +137,7 @@ export function validatePropertyStep(step, data) {
             }
 
             return "";
-
+        }
         // =========================
         // SPATIAL SPECS
         // =========================
