@@ -17,3 +17,8 @@ export const getMyPropertiesApi = async () => {
     const response = await api.get("api/properties/my-properties/");
     return response.data;
 };
+
+
+export const reapplyPropertyApi = (propertyId) => {
+    return api.post(`/api/properties/${propertyId}/reapply/`);
+};

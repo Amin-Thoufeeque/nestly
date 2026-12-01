@@ -645,75 +645,37 @@ class PropertyReapplyView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
+        with transaction.atomic():
 
-        property_obj = get_object_or_404(
-            Property.objects.select_related("owner"),
-            pk=pk,
-        )
+            property_obj = get_object_or_404(
+                Property.objects.select_for_update(),
+                pk=pk,
+                owner=request.user,
+            )
 
-        user = request.user
+            approval, created = PropertyApproval.objects.get_or_create(
+                property=property_obj,
+            )
 
-        # Admin can reapply any property
-        if user.is_staff:
-            pass
-
-        # Owner can reapply only their own property
-        elif user.role == "OWNER":
-            if property_obj.owner_id != user.id:
+            if approval.status != "REJECTED":
                 return Response(
                     {
-                        "error": {
-                            "code": "PERMISSION_DENIED",
-                            "message": (
-                                "You are not allowed to reapply "
-                                "this property."
-                            ),
-                        }
+                        "message": "Only rejected properties can be reapplied."
                     },
-                    status=status.HTTP_403_FORBIDDEN,
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        else:
+            approval.status = "PENDING"
+            approval.rejection_reason = None
+            approval.save()
+
             return Response(
                 {
-                    "error": {
-                        "code": "PERMISSION_DENIED",
-                        "message": (
-                            "You are not allowed to reapply "
-                            "properties."
-                        ),
-                    }
+                    "message": "Property successfully resubmitted for approval.",
+                    "approval_status": approval.status,
                 },
-                status=status.HTTP_403_FORBIDDEN,
+                status=status.HTTP_200_OK,
             )
-
-        serializer = PropertyReapplySerializer(
-            instance=property_obj,
-        )
-
-        serializer.is_valid(raise_exception=True)
-
-        with transaction.atomic():
-            approval = serializer.save()
-
-            # Create approval history record
-            PropertyApprovalHistory.objects.create(
-                approval=approval,
-                action="REAPPLIED",
-                performed_by=user,
-                reason="Property resubmitted for approval.",
-            )
-
-        return Response(
-            {
-                "message": (
-                    "Property successfully resubmitted "
-                    "for approval."
-                ),
-                "approval_status": approval.status,
-            },
-            status=status.HTTP_200_OK,
-        )
 
 
 class PropertyDetailView(RetrieveAPIView):

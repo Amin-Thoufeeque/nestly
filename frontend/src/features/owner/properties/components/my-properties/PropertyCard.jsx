@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import PropertyStatusBadge from "./PropertyStatusBadge";
 
@@ -21,6 +20,8 @@ export default function PropertyCard({
     property,
     onEdit,
     onDetails,
+    onReapply,
+    reapplying = false,
 }) {
     const [menuOpen, setMenuOpen] = useState(false);
     const menuRef = useRef(null);
@@ -203,6 +204,20 @@ export default function PropertyCard({
                     >
                         Edit Property
                     </button>
+
+                    {/* Reapply - only for rejected properties */}
+                    {property.approval_status === "REJECTED" && (
+                        <button
+                            type="button"
+                            onClick={() => onReapply?.(property)}
+                            disabled={reapplying}
+                            className="rounded-full bg-[#ffb77d] px-3 py-2 text-xs font-medium text-[#302017] transition hover:bg-[#ffc493] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {reapplying
+                                ? "Submitting..."
+                                : "Reapply"}
+                        </button>
+                    )}
 
                     <button
                         type="button"

@@ -1,7 +1,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getMyPropertiesApi } from "../api/propertyApi"; // Adjust import path
+import { getMyPropertiesApi, reapplyPropertyApi } from "../api/propertyApi"; // Adjust import path
 import PropertyCard from "../components/my-properties/PropertyCard";
 import PropertyListItem from "../components/my-properties/PropertyListItem";
 const filters = [
@@ -125,6 +125,7 @@ function ListIcon() {
 
 
 export default function MyPropertiesPage() {
+    const [reapplyingId, setReapplyingId] = useState(null);
     const [search, setSearch] = useState("");
     const [activeFilter, setActiveFilter] = useState("all");
     const [sortBy, setSortBy] = useState("newest");
@@ -275,7 +276,43 @@ export default function MyPropertiesPage() {
         // Replace this route with your edit-property route when implemented.
         navigate(`/update/property/${property.id}`);
     };
+    const handleReapply = async (property) => {
+        try {
+            setReapplyingId(property.id);
 
+            const response = await reapplyPropertyApi(property.id);
+
+            // Update property locally after successful reapplication
+            setProperties((prev) =>
+                prev.map((item) =>
+                    item.id === property.id
+                        ? {
+                            ...item,
+                            approval_status: "PENDING",
+                            rejection_reason: null,
+                        }
+                        : item
+                )
+            );
+
+            console.log("Reapply successful:", response.data);
+        } catch (err) {
+            const errorData = err.response?.data;
+
+            console.error("Reapply failed:", errorData || err);
+
+            const errorMessage =
+                errorData?.error?.message ||
+                errorData?.message ||
+                errorData?.detail ||
+                (typeof errorData === "string" ? errorData : null) ||
+                "Unable to resubmit property. Please try again.";
+
+            alert(errorMessage);
+        } finally {
+            setReapplyingId(null);
+        }
+    };
     const handleDetails = (property) => {
         // Replace this route with your property-details route when implemented.
         navigate(`/owner/properties/${property.id}`);
@@ -466,6 +503,8 @@ export default function MyPropertiesPage() {
                                                 property={property}
                                                 onEdit={handleEdit}
                                                 onDetails={handleDetails}
+                                                onReapply={handleReapply}
+                                                reapplying={reapplyingId === property.idx}
                                             />
                                         )
                                     )}

@@ -33,6 +33,7 @@ class PropertyApprovalStatus(models.TextChoices):
 class PropertyApprovalAction(models.TextChoices):
     APPROVED = "APPROVED", "Approved"
     REJECTED = "REJECTED", "Rejected"
+    REAPPLIED = "REAPPLIED", "Reapplied"
 
 
 class PropertyBlockAction(models.TextChoices):
@@ -331,13 +332,14 @@ class PropertyApproval(models.Model):
 
 
 class PropertyApprovalHistory(models.Model):
+
     property = models.ForeignKey(
         Property,
         on_delete=models.CASCADE,
         related_name="approval_history",
     )
 
-    admin = models.ForeignKey(
+    performed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="property_approval_actions",
@@ -358,25 +360,6 @@ class PropertyApprovalHistory(models.Model):
     class Meta:
         db_table = "property_approval_history"
         ordering = ["-created_at"]
-        indexes = [
-            models.Index(
-                fields=["property", "created_at"],
-                name="prop_approval_hist_idx",
-            ),
-            models.Index(
-                fields=["admin", "created_at"],
-                name="admin_approval_hist_idx",
-            ),
-            models.Index(
-                fields=["action"],
-                name="approval_action_idx",
-            ),
-        ]
-
-    def __str__(self):
-        return f"{self.property.title} - {self.action}"
-
-
 # ---------------------------------------------------------------------
 # F. PROPERTY BLOCKING
 # ---------------------------------------------------------------------
