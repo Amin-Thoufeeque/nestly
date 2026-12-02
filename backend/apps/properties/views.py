@@ -481,7 +481,7 @@ class AdminPropertyApprovalView(APIView):
 
             PropertyApprovalHistory.objects.create(
                 property=approval.property,
-                admin=request.user,
+                performed_by=request.user,
                 action=history_action,
                 reason=history_reason,
             )
