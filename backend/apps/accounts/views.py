@@ -10,8 +10,9 @@ from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
 from .models import User, UserRole
-from .serializers import AdminUserListSerializer
+from .serializers import AdminUserListSerializer, AdminCreateSerializer
 from .pagination import AdminUserPagination
+from .permissions import IsSuperAdmin
 from django.db import transaction
 
 from rest_framework.views import APIView
@@ -667,3 +668,36 @@ class AdminUserStatusView(APIView):
                     },
                     status=status.HTTP_200_OK
                 )
+
+
+class AdminCreateView(generics.CreateAPIView):
+
+    serializer_class = AdminCreateSerializer
+
+    permission_classes = [
+        IsAuthenticated,
+        IsSuperAdmin,
+    ]
+
+    def create(self, request, *args, **kwargs):
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        user = serializer.save()
+
+        return Response(
+            {
+                "message": "Admin account created successfully.",
+                "user": {
+                    "id": user.id,
+                    "name": user.name,
+                    "email": user.email,
+                    "phone": user.phone,
+                    "role": user.role,
+                    "email_verified": user.is_email_verified,
+                    "created_at": user.created_at,
+                },
+            },
+            status=status.HTTP_201_CREATED,
+        )

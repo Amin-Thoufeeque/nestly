@@ -58,6 +58,8 @@ const PropertyApprovalPage = lazy(() =>
 )
 
 const UpdatePropertyPage = lazy(() => import("../../features/shared/pages/UpdatePropertyPage"))
+
+const CreateAdminPage = lazy(() => import("../../features/admin/users/pages/CreateAdmin"))
 // Loading fallback
 function PageLoader() {
     return (
@@ -95,6 +97,7 @@ function AppRoutes() {
                         <Route path="properties" element={<AdminPropertiesPage />} />
 
                     </Route>
+                    <Route path="admin/create-admin" element={<CreateAdminPage />} />
                     <Route path="admin/property-approval" element={<PropertyApprovalPage />} />
 
                     {/* Owner */}

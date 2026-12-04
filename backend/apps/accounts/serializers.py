@@ -269,3 +269,59 @@ class ResetPasswordSerializer(serializers.Serializer):
         validate_password(attrs["password"])
 
         return attrs
+
+
+class AdminCreateSerializer(serializers.ModelSerializer):
+
+    password = serializers.CharField(
+        write_only=True,
+        min_length=8
+    )
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "name",
+            "email",
+            "phone",
+            "password",
+        ]
+        read_only_fields = ["id"]
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError(
+                "An account with this email already exists."
+            )
+
+        return value
+
+    def validate_phone(self, value):
+        if User.objects.filter(phone=value).exists():
+            raise serializers.ValidationError(
+                "An account with this phone number already exists."
+            )
+
+        return value
+
+    def validate_password(self, value):
+        validate_password(value)
+        return value
+
+    def create(self, validated_data):
+        request = self.context["request"]
+
+        return User.objects.create_user(
+            email=validated_data["email"],
+            name=validated_data["name"],
+            phone=validated_data["phone"],
+            password=validated_data["password"],
+            role=UserRole.ADMIN,
+            is_super_admin=False,
+            is_active=True,
+            email_verified_at=None,
+            created_by=request.user,
+        )
