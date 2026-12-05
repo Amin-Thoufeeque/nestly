@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 
 const validators = {
     email: (value) =>
@@ -24,6 +25,11 @@ export default function AdminRegisterField({
     autoComplete,
 }) {
     const [touched, setTouched] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+
+    const isPassword = type === "password";
+    const inputType =
+        isPassword && showPassword ? "text" : type;
 
     const isValidatedField = ["email", "phone"].includes(name);
 
@@ -41,10 +47,6 @@ export default function AdminRegisterField({
             ? `${label} is required.`
             : validationMessages[name];
 
-    const handleChange = (e) => {
-        onChange(e);
-    };
-
     return (
         <div>
             <label
@@ -54,30 +56,53 @@ export default function AdminRegisterField({
                 {label}
             </label>
 
-            <input
-                id={name}
-                name={name}
-                type={type}
-                value={value}
-                onChange={handleChange}
-                onBlur={() => setTouched(true)}
-                placeholder={placeholder}
-                required={required}
-                autoComplete={autoComplete}
-                maxLength={name === "phone" ? 10 : undefined}
-                inputMode={
-                    name === "phone"
-                        ? "numeric"
-                        : name === "email"
-                            ? "email"
-                            : undefined
-                }
-                className={`w-full rounded-xl border bg-nestly-bg px-4 py-3.5 text-sm text-nestly-text outline-none transition placeholder:text-white/25
-                    ${showError
-                        ? "border-red-500 focus:ring-2 focus:ring-red-500/15"
-                        : "border-white/10 hover:border-white/20 focus:border-nestly-primary focus:ring-2 focus:ring-nestly-primary/15"
-                    }`}
-            />
+            <div className="relative">
+                <input
+                    id={name}
+                    name={name}
+                    type={inputType}
+                    value={value}
+                    onChange={onChange}
+                    onBlur={() => setTouched(true)}
+                    placeholder={placeholder}
+                    required={required}
+                    autoComplete={autoComplete}
+                    maxLength={name === "phone" ? 10 : undefined}
+                    inputMode={
+                        name === "phone"
+                            ? "numeric"
+                            : name === "email"
+                                ? "email"
+                                : undefined
+                    }
+                    className={`w-full rounded-xl border bg-nestly-bg px-4 py-3.5 text-sm text-nestly-text outline-none transition placeholder:text-white/25 ${isPassword ? "pr-12" : ""
+                        } ${showError
+                            ? "border-red-500 focus:ring-2 focus:ring-red-500/15"
+                            : "border-white/10 hover:border-white/20 focus:border-nestly-primary focus:ring-2 focus:ring-nestly-primary/15"
+                        }`}
+                />
+
+                {isPassword && (
+                    <button
+                        type="button"
+                        onClick={() =>
+                            setShowPassword((prev) => !prev)
+                        }
+                        aria-label={
+                            showPassword
+                                ? "Hide password"
+                                : "Show password"
+                        }
+                        className="absolute inset-y-0 right-3 flex items-center text-nestly-muted transition hover:text-nestly-primary"
+                    >
+                        {showPassword ? (
+                            <EyeOff size={18} />
+                        ) : (
+                            <Eye size={18} />
+                        )}
+                    </button>
+                )}
+            </div>
 
             {showError && (
                 <p className="mt-2 text-xs text-red-400">
