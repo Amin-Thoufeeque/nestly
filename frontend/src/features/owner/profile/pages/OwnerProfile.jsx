@@ -161,37 +161,6 @@ function SecondaryButton({ children, onClick, disabled = false }) {
         </button>)
 }
 
-function QuickAccessCard({ icon: Icon, title, subtitle, onClick }) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            className="group flex w-full items-center justify-between rounded-2xl border border-white/[0.04] bg-nestly-surface p-5 text-left transition hover:border-nestly-primary/30 hover:bg-nestly-green/30"
-        >
-            <div className="flex min-w-0 items-center gap-4">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-nestly-green text-nestly-amber">
-                    <Icon size={19} />
-                </div>
-
-                <div className="min-w-0">
-                    <p className="text-sm font-semibold text-nestly-text">
-                        {title}
-                    </p>
-
-                    <p className="mt-1 text-xs text-nestly-muted">
-                        {subtitle}
-                    </p>
-                </div>
-            </div>
-
-            <ChevronRight
-                size={18}
-                className="shrink-0 text-nestly-muted transition group-hover:translate-x-1 group-hover:text-nestly-primary"
-            />
-        </button>
-    );
-}
-
 function SettingsRow({ icon: Icon, title, description, action }) {
     return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -324,10 +293,6 @@ function OwnerProfileHero({
                             {profile?.phone || "Phone not provided"}
                         </span>
                     </div>
-
-                    <p className="mt-4 text-xs text-nestly-muted">
-                        JPG, PNG or WEBP · Maximum 5 MB
-                    </p>
                 </div>
             </div>
         </div>
@@ -851,15 +816,7 @@ export default function OwnerProfilePage({
     return (
         <main className="min-h-screen bg-nestly-bg text-nestly-text">
             <div className="mx-auto max-w-5xl px-4 py-8 sm:px-8 sm:py-12">
-                {/* Breadcrumb */}
-                <div className="mb-8 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-nestly-muted">
-                    <Home size={13} />
-                    <span>Account</span>
-                    <span className="text-white/20">/</span>
-                    <span className="text-nestly-text">
-                        Settings & Profile
-                    </span>
-                </div>
+
 
                 <FeedbackMessage
                     message={profileError}
@@ -883,29 +840,6 @@ export default function OwnerProfilePage({
                     uploading={photoUploading}
                 />
 
-                {/* Quick Access */}
-                <div className="mt-6 grid gap-4 sm:grid-cols-3">
-                    <QuickAccessCard
-                        icon={Building2}
-                        title="My Properties"
-                        subtitle="Manage your listings"
-                        onClick={() => onNavigate("properties")}
-                    />
-
-                    <QuickAccessCard
-                        icon={CalendarDays}
-                        title="Bookings"
-                        subtitle="Reservations & guests"
-                        onClick={() => onNavigate("bookings")}
-                    />
-
-                    <QuickAccessCard
-                        icon={Wallet}
-                        title="Earnings"
-                        subtitle="Payouts & transactions"
-                        onClick={() => onNavigate("earnings")}
-                    />
-                </div>
 
                 {/* Settings sections */}
                 <div className="mt-8 space-y-6">
