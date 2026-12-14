@@ -1,4 +1,10 @@
 
+from .utils.encryption import encrypt_value, decrypt_value
+from .models import OwnerProfile
+import logging
+from .models import User
+from django.db import transaction
+import cloudinary
 from rest_framework import serializers
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
@@ -325,3 +331,313 @@ class AdminCreateSerializer(serializers.ModelSerializer):
             email_verified_at=None,
             created_by=request.user,
         )
+
+
+logger = logging.getLogger(__name__)
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    profile_picture = serializers.ImageField(
+        write_only=True,
+        required=False,
+    )
+
+    remove_profile_picture = serializers.BooleanField(
+        write_only=True,
+        required=False,
+        default=False,
+    )
+
+    profile_picture_url = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "name",
+            "phone",
+            "profile_picture",
+            "profile_picture_url",
+            "remove_profile_picture",
+        ]
+        read_only_fields = ["id", "profile_picture_url"]
+
+    def validate_name(self, value):
+        value = value.strip()
+
+        if not value:
+            raise serializers.ValidationError(
+                "Name cannot be empty."
+            )
+
+        return value
+
+    def validate_phone(self, value):
+        value = value.strip()
+
+        queryset = User.objects.filter(phone=value)
+
+        if self.instance:
+            queryset = queryset.exclude(pk=self.instance.pk)
+
+        if queryset.exists():
+            raise serializers.ValidationError(
+                "An account with this phone number already exists."
+            )
+
+        return value
+
+    def validate_profile_picture(self, image):
+        if image.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError(
+                "Profile picture must be smaller than 5 MB."
+            )
+
+        return image
+
+    def validate(self, attrs):
+        uploading = "profile_picture" in attrs
+        removing = attrs.get("remove_profile_picture", False)
+
+        if uploading and removing:
+            raise serializers.ValidationError({
+                "profile_picture": (
+                    "Upload a new photo or remove the existing photo, "
+                    "but do not do both."
+                )
+            })
+
+        allowed_fields = {
+            "name",
+            "phone",
+            "profile_picture",
+            "remove_profile_picture",
+        }
+
+        if not allowed_fields.intersection(attrs):
+            raise serializers.ValidationError(
+                "Provide at least one field to update."
+            )
+
+        return attrs
+
+    def update(self, instance, validated_data):
+        new_image = validated_data.pop("profile_picture", None)
+        remove_image = validated_data.pop(
+            "remove_profile_picture",
+            False,
+        )
+
+        old_public_id = instance.profile_picture_public_id
+        uploaded_public_id = None
+
+        try:
+            if new_image:
+                result = cloudinary.uploader.upload(
+                    new_image,
+                    folder="nestly/profiles",
+                    resource_type="image",
+                )
+
+                uploaded_public_id = result["public_id"]
+
+                instance.profile_picture_url = result["secure_url"]
+                instance.profile_picture_public_id = uploaded_public_id
+
+            elif remove_image:
+                instance.profile_picture_url = None
+                instance.profile_picture_public_id = None
+
+            for field, value in validated_data.items():
+                setattr(instance, field, value)
+
+            with transaction.atomic():
+                instance.save()
+
+                if (
+                    old_public_id
+                    and old_public_id != uploaded_public_id
+                    and (new_image or remove_image)
+                ):
+                    transaction.on_commit(
+                        lambda: self.safe_delete_cloudinary_image(
+                            old_public_id
+                        )
+                    )
+
+            return instance
+
+        except Exception:
+            # If the database operation failed after uploading,
+            # clean up the newly uploaded Cloudinary asset.
+            if uploaded_public_id:
+                self.safe_delete_cloudinary_image(
+                    uploaded_public_id
+                )
+
+            raise
+
+    @staticmethod
+    def safe_delete_cloudinary_image(public_id):
+        try:
+            cloudinary.uploader.destroy(
+                public_id,
+                resource_type="image",
+            )
+        except Exception:
+            # Do not let cleanup failure break a successful
+            # profile update or delete a newly saved profile.
+            logger.exception(
+                "Failed to delete Cloudinary image: %s",
+                public_id,
+            )
+
+
+class OwnerProfileSerializer(serializers.ModelSerializer):
+    account_holder_name = serializers.CharField(
+        write_only=True,
+        required=False,
+    )
+
+    account_number = serializers.CharField(
+        write_only=True,
+        required=False,
+    )
+
+    ifsc_code = serializers.CharField(
+        write_only=True,
+        required=False,
+    )
+
+    account_holder_name_display = serializers.SerializerMethodField()
+    masked_account_number = serializers.SerializerMethodField()
+    masked_ifsc_code = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OwnerProfile
+        fields = [
+            "account_holder_name",
+            "account_holder_name_display",
+            "account_number",
+            "ifsc_code",
+            "masked_account_number",
+            "masked_ifsc_code",
+            "notification_preferences",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "account_holder_name_display",
+            "masked_account_number",
+            "masked_ifsc_code",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_account_holder_name_display(self, obj):
+        if not obj.bank_account_holder_encrypted:
+            return None
+
+        return decrypt_value(obj.bank_account_holder_encrypted)
+
+    def validate_account_holder_name(self, value):
+        value = value.strip()
+
+        if not value:
+            raise serializers.ValidationError(
+                "Account holder name cannot be empty."
+            )
+
+        return value
+
+    def validate_account_number(self, value):
+        value = value.strip()
+
+        if not value.isdigit():
+            raise serializers.ValidationError(
+                "Account number must contain digits only."
+            )
+
+        if not 9 <= len(value) <= 18:
+            raise serializers.ValidationError(
+                "Account number must contain 9 to 18 digits."
+            )
+
+        return value
+
+    def validate_ifsc_code(self, value):
+        value = value.strip().upper()
+
+        import re
+
+        if not re.fullmatch(r"^[A-Z]{4}0[A-Z0-9]{6}$", value):
+            raise serializers.ValidationError(
+                "Enter a valid IFSC code."
+            )
+
+        return value
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError(
+                "Provide at least one field to update."
+            )
+
+        return attrs
+
+    def get_masked_account_number(self, obj):
+        if not obj.bank_account_number_encrypted:
+            return None
+
+        account_number = decrypt_value(
+            obj.bank_account_number_encrypted
+        )
+
+        return f"****{account_number[-4:]}"
+
+    def get_masked_ifsc_code(self, obj):
+        if not obj.bank_ifsc_encrypted:
+            return None
+
+        ifsc = decrypt_value(obj.bank_ifsc_encrypted)
+
+        return f"{ifsc[:4]}****"
+
+    def update(self, instance, validated_data):
+        account_holder_name = validated_data.pop(
+            "account_holder_name",
+            None,
+        )
+
+        account_number = validated_data.pop(
+            "account_number",
+            None,
+        )
+
+        ifsc_code = validated_data.pop(
+            "ifsc_code",
+            None,
+        )
+
+        if account_holder_name is not None:
+            instance.bank_account_holder_encrypted = encrypt_value(
+                account_holder_name
+            )
+
+        if account_number is not None:
+            instance.bank_account_number_encrypted = encrypt_value(
+                account_number
+            )
+
+        if ifsc_code is not None:
+            instance.bank_ifsc_encrypted = encrypt_value(
+                ifsc_code
+            )
+
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+
+        instance.save()
+
+        return instance

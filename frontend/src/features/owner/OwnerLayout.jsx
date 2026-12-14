@@ -49,12 +49,14 @@ export default function OwnerLayout() {
                     </div>
 
                     {/* Desktop profile */}
-                    <button
+                    <NavLink
+                        to="/owner/profile"
                         aria-label="Profile"
+                        title="Profile"
                         className="hidden h-11 w-11 items-center justify-center rounded-full bg-[#ffb77d] text-[#432719] transition hover:bg-[#ffc493] md:flex"
                     >
                         <ProfileIcon />
-                    </button>
+                    </NavLink>
 
                     {/* Mobile menu button */}
                     <button
@@ -88,13 +90,14 @@ export default function OwnerLayout() {
                             ))}
 
                             {/* Mobile profile */}
-                            <button
+                            <NavLink
+                                to="/owner/profile"
                                 onClick={() => setMenuOpen(false)}
                                 className="mt-2 flex items-center gap-3 rounded-xl bg-[#1c2925] px-4 py-3 text-sm text-[#c5d0cb] hover:bg-[#243832]"
                             >
                                 <ProfileIcon />
                                 Profile
-                            </button>
+                            </NavLink>
                         </div>
                     </div>
                 )}

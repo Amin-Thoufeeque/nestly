@@ -34,6 +34,8 @@ const AddPropertyPage = lazy(() =>
     import("../../features/owner/properties/pages/AddProperty")
 );
 
+const OwnerProfilePage = lazy(() => import("../../features/owner/profile/pages/OwnerProfile"))
+
 // =========================
 // ADMIN
 // =========================
@@ -60,6 +62,8 @@ const PropertyApprovalPage = lazy(() =>
 const UpdatePropertyPage = lazy(() => import("../../features/shared/pages/UpdatePropertyPage"))
 
 const CreateAdminPage = lazy(() => import("../../features/admin/users/pages/CreateAdmin"))
+
+const AdminProfilePage = lazy(() => import("../../features/admin/profile/pages/AdminProfile"))
 // Loading fallback
 function PageLoader() {
     return (
@@ -95,7 +99,7 @@ function AppRoutes() {
                         <Route path="users" element={<UserManagement />} />
                         <Route path="overview" element={<AdminOverviewPage />} />
                         <Route path="properties" element={<AdminPropertiesPage />} />
-
+                        <Route path="profile" element={<AdminProfilePage />} />
                     </Route>
                     <Route path="admin/create-admin" element={<CreateAdminPage />} />
                     <Route path="admin/property-approval" element={<PropertyApprovalPage />} />
@@ -109,6 +113,7 @@ function AppRoutes() {
 
                         <Route path="overview" element={<OverviewPage />} />
                         <Route path="my-properties" element={<MyPropertiesPage />} />
+                        <Route path="profile" element={<OwnerProfilePage />} />
                     </Route>
 
                     {/* Owner Add Property */}

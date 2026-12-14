@@ -1,6 +1,7 @@
 from django.urls import path
 from .views import (RegisterView, LoginView, UserProfileView, VerifyEmailView, ResendOTPView, AdminUserListView,
-                    ForgotPasswordView, VerifyPasswordResetOTPView, ResetPasswordView, AdminUserStatusView, CustomTokenRefreshView, AdminCreateView)
+                    ForgotPasswordView, VerifyPasswordResetOTPView, ResetPasswordView, AdminUserStatusView,
+                    CustomTokenRefreshView, AdminCreateView, OwnerBankDetailsView)
 
 urlpatterns = [
     path("auth/register/", RegisterView.as_view(), name="register"),
@@ -42,5 +43,10 @@ urlpatterns = [
         "admin/create/",
         AdminCreateView.as_view(),
         name="admin-create",
+    ),
+    path(
+        "owner/bank-details/",
+        OwnerBankDetailsView.as_view(),
+        name="owner-bank-details",
     ),
 ]

@@ -111,6 +111,12 @@ class User(AbstractBaseUser):
         blank=True
     )
 
+    profile_picture_public_id = models.CharField(
+        max_length=255,
+        null=True,
+        blank=True
+    )
+
     blocked_at = models.DateTimeField(
         null=True,
         blank=True

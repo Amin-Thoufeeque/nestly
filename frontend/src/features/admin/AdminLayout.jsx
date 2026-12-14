@@ -51,7 +51,10 @@ export default function AdminLayout() {
           </div>
 
           {/* Desktop profile */}
-          <div className="hidden items-center gap-3 md:flex">
+          <NavLink
+            to="/admin/profile"
+            className="hidden items-center gap-3 rounded-xl p-2 transition hover:bg-[#16221e] md:flex"
+          >
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#ffb77d] text-[#432719]">
               <UserRound size={20} />
             </div>
@@ -64,7 +67,7 @@ export default function AdminLayout() {
                 SUPERADMIN
               </p>
             </div>
-          </div>
+          </NavLink>
 
           {/* Mobile menu button */}
           <button
@@ -99,9 +102,12 @@ export default function AdminLayout() {
               ))}
 
               {/* Mobile profile */}
-              <div className="mt-2 flex items-center gap-3 rounded-xl bg-[#1c2925] px-4 py-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#ffb77d] text-[#432719]">
-                  <UserRound size={18} />
+              <NavLink
+                to="/admin/profile"
+                className="hidden items-center gap-3 rounded-xl p-2 transition hover:bg-[#16221e] md:flex"
+              >
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#ffb77d] text-[#432719]">
+                  <UserRound size={20} />
                 </div>
 
                 <div>
@@ -112,7 +118,8 @@ export default function AdminLayout() {
                     SUPERADMIN
                   </p>
                 </div>
-              </div>
+              </NavLink>
+
             </div>
           </div>
         )}

@@ -1,3 +1,15 @@
+from .serializers import OwnerProfileSerializer
+from .models import OwnerProfile
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.parsers import (
+    MultiPartParser,
+    FormParser,
+    JSONParser,
+)
+from rest_framework.generics import RetrieveUpdateAPIView
+from .serializers import ProfileUpdateSerializer
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+from rest_framework.permissions import IsAuthenticated
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics
@@ -10,7 +22,7 @@ from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
 from .models import User, UserRole
-from .serializers import AdminUserListSerializer, AdminCreateSerializer
+from .serializers import AdminUserListSerializer, AdminCreateSerializer, OwnerProfileSerializer
 from .pagination import AdminUserPagination
 from .permissions import IsSuperAdmin
 from django.db import transaction
@@ -215,12 +227,23 @@ class CustomTokenRefreshView(TokenRefreshView):
     serializer_class = CustomTokenRefreshSerializer
 
 
-class UserProfileView(RetrieveAPIView):
+class UserProfileView(RetrieveUpdateAPIView):
     serializer_class = UserSerializer
     permission_classes = [IsAuthenticated]
+    parser_classes = [
+        MultiPartParser,
+        FormParser,
+        JSONParser,
+    ]
 
     def get_object(self):
         return self.request.user
+
+    def get_serializer_class(self):
+        if self.request.method == "PATCH":
+            return ProfileUpdateSerializer
+
+        return UserSerializer
 
 
 class ResendOTPView(APIView):
@@ -701,3 +724,53 @@ class AdminCreateView(generics.CreateAPIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+# owner
+
+
+class OwnerBankDetailsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_owner_profile(self, request):
+        if request.user.role != UserRole.OWNER:
+            return None
+
+        owner_profile, _ = OwnerProfile.objects.get_or_create(
+            user=request.user
+        )
+
+        return owner_profile
+
+    def get(self, request):
+        owner_profile = self.get_owner_profile(request)
+
+        if not owner_profile:
+            return Response(
+                {"message": "Owner profile not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        serializer = OwnerProfileSerializer(owner_profile)
+
+        return Response(serializer.data)
+
+    def patch(self, request):
+        owner_profile = self.get_owner_profile(request)
+
+        if not owner_profile:
+            return Response(
+                {"message": "Owner profile not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        serializer = OwnerProfileSerializer(
+            owner_profile,
+            data=request.data,
+            partial=True,
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(serializer.data)
