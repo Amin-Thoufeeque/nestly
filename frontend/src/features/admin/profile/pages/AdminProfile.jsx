@@ -1,14 +1,17 @@
 
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
     ShieldCheck,
-    Mail,
     LockKeyhole,
-    Monitor,
+    LogOut,
     ChevronRight,
     KeyRound,
 } from "lucide-react";
 
+import { tokenManager } from "../../../../services/tokenManager";
+import { forgotPasswordApi } from "../../../auth/api/authApi";
+import ConfirmationModal from "../../../shared/components/ConfirmationModal";
 import { getAdminProfileApi } from "../api/AdminProfileApi";
 import PersonalInformation from "../../components/profile/PersonalInfo";
 import ProfileCard from "../../components/profile/ProfileCard";
@@ -25,6 +28,7 @@ function ActionRow({
     description,
     action,
     onClick,
+    disabled = false,
 }) {
     return (
         <div className="flex flex-col justify-between gap-4 border-b border-white/5 py-5 last:border-0 sm:flex-row sm:items-center">
@@ -47,7 +51,8 @@ function ActionRow({
             <button
                 type="button"
                 onClick={onClick}
-                className="flex shrink-0 items-center gap-2 self-start rounded-lg px-3 py-2 text-sm font-medium text-nestly-amber transition hover:bg-nestly-green sm:self-center"
+                disabled={disabled}
+                className="flex shrink-0 items-center gap-2 self-start rounded-lg px-3 py-2 text-sm font-medium text-nestly-amber transition hover:bg-nestly-green disabled:cursor-not-allowed disabled:opacity-50 sm:self-center"
             >
                 {action}
                 <ChevronRight size={16} />
@@ -60,84 +65,148 @@ function ActionRow({
    Security Section
 ---------------------------------- */
 
-function SecuritySection() {
+function SecuritySection({ email }) {
+    const navigate = useNavigate();
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    const [sendingReset, setSendingReset] = useState(false);
+    const [resetError, setResetError] = useState("");
+
+    const normalizedEmail = email?.trim().toLowerCase();
+
+    const handleResetPassword = async () => {
+        if (sendingReset) return;
+
+        if (!normalizedEmail) {
+            setConfirmOpen(false);
+            navigate("/forgot-password");
+            return;
+        }
+
+        try {
+            setSendingReset(true);
+            setResetError("");
+
+            await forgotPasswordApi(normalizedEmail);
+
+            setConfirmOpen(false);
+            navigate("/verify-email", {
+                state: {
+                    email: normalizedEmail,
+                    fromForgotPassword: true,
+                    resendAvailableInSeconds: 60,
+                },
+            });
+        } catch (err) {
+            setResetError(
+                err.response?.data?.error?.message ||
+                err.response?.data?.detail ||
+                "Unable to start password reset. Please try again."
+            );
+        } finally {
+            setSendingReset(false);
+        }
+    };
+
     return (
-        <ProfileCard>
-            <SectionHeader
-                icon={LockKeyhole}
-                title="Security & Authentication"
-                description="Protect your administrator account and credentials."
+        <>
+            <ProfileCard>
+                <SectionHeader
+                    icon={LockKeyhole}
+                    title="Security & Authentication"
+                    description="Protect your administrator account and credentials."
+                />
+
+                <div>
+                    <ActionRow
+                        icon={KeyRound}
+                        title="Reset Password"
+                        description="Send a verification code to your registered email to reset your password."
+                        action="Reset Password"
+                        disabled={sendingReset}
+                        onClick={() => {
+                            setResetError("");
+                            setConfirmOpen(true);
+                        }}
+                    />
+                </div>
+            </ProfileCard>
+
+            <ConfirmationModal
+                open={confirmOpen}
+                icon={KeyRound}
+                title="Reset Password?"
+                description={
+                    normalizedEmail
+                        ? `We will send a 6-digit verification code to ${normalizedEmail} to reset your password.`
+                        : "You will be redirected to enter your email address and reset your password."
+                }
+                confirmLabel={normalizedEmail ? "Send Code" : "Continue"}
+                loadingLabel="Sending Code..."
+                loading={sendingReset}
+                error={resetError}
+                onConfirm={handleResetPassword}
+                onClose={() => setConfirmOpen(false)}
             />
-
-            <div>
-                <ActionRow
-                    icon={KeyRound}
-                    title="Account Password"
-                    description="Maintain a strong password to protect your account."
-                    action="Change Password"
-                    onClick={() => {
-                        // Connect your change-password route here.
-                    }}
-                />
-
-                <ActionRow
-                    icon={Mail}
-                    title="Email Verification"
-                    description="Your registered email is used for authentication and recovery."
-                    action="View Status"
-                    onClick={() => {
-                        // Connect your verification status here.
-                    }}
-                />
-
-                <ActionRow
-                    icon={ShieldCheck}
-                    title="Administrator Permissions"
-                    description="Review your role and administrative access."
-                    action="View Permissions"
-                    onClick={() => {
-                        // Connect your permissions page here.
-                    }}
-                />
-            </div>
-        </ProfileCard>
+        </>
     );
 }
 
 /* ----------------------------------
-   Session Section
+   Logout Section
 ---------------------------------- */
 
-function SessionSection() {
+function LogoutSection() {
+    const navigate = useNavigate();
+    const [confirmOpen, setConfirmOpen] = useState(false);
+
+    const handleLogout = () => {
+        tokenManager.clearTokens();
+        window.dispatchEvent(new Event("auth:logout"));
+        navigate("/login", { replace: true });
+    };
+
     return (
-        <ProfileCard>
-            <SectionHeader
-                icon={Monitor}
-                title="Session Management"
-                description="Manage your account access and active sessions."
+        <>
+            <ProfileCard>
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                    <div className="flex items-start gap-3">
+                        <div className="rounded-xl bg-red-500/10 p-2.5 text-red-400">
+                            <LogOut size={19} />
+                        </div>
+
+                        <div>
+                            <h2 className="font-grotesk text-lg font-semibold text-nestly-text">
+                                Sign Out
+                            </h2>
+
+                            <p className="mt-1 text-sm text-nestly-muted">
+                                End your current administrator session on this device.
+                            </p>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={() => setConfirmOpen(true)}
+                        className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-xl border border-red-400/20 bg-red-500/10 px-5 py-2.5 text-sm font-medium text-red-300 transition hover:bg-red-500/20 sm:self-center"
+                    >
+                        <LogOut size={16} />
+                        Log Out
+                    </button>
+                </div>
+            </ProfileCard>
+
+            <ConfirmationModal
+                open={confirmOpen}
+                icon={LogOut}
+                title="Log Out?"
+                description="Are you sure you want to end your current administrator session on this device?"
+                confirmLabel="Log Out"
+                variant="danger"
+                onConfirm={handleLogout}
+                onClose={() => setConfirmOpen(false)}
             />
-
-            <div className="flex flex-col gap-4 rounded-xl border border-white/5 bg-nestly-bg p-5 sm:flex-row sm:items-center">
-                <div className="rounded-xl bg-nestly-green p-3 text-nestly-amber">
-                    <Monitor size={20} />
-                </div>
-
-                <div className="flex-1">
-                    <p className="text-sm font-semibold text-nestly-text">
-                        Current Session
-                    </p>
-
-                    <p className="mt-1 text-xs text-nestly-muted">
-                        This browser session
-                    </p>
-                </div>
-
-                <span className="flex items-center gap-2 text-xs font-medium text-emerald-400">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                    Active
-                </span>
-            </div>
-        </ProfileCard>
+        </>
     );
 }
 
@@ -234,9 +303,9 @@ export default function AdminProfile() {
                                     ...updatedProfile,
                                 }))} />
 
-                            <SecuritySection />
+                            <SecuritySection email={profile?.email} />
 
-                            <SessionSection />
+                            <LogoutSection />
                         </div>
 
                         {/* Security Footer */}

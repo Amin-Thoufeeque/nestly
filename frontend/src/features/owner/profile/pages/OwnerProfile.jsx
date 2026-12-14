@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
     UserRound,
     Camera,
@@ -22,8 +23,12 @@ import {
     Home,
     LoaderCircle,
     CheckCircle2,
+    KeyRound,
 } from "lucide-react";
 
+import { tokenManager } from "../../../../services/tokenManager";
+import { forgotPasswordApi } from "../../../auth/api/authApi";
+import ConfirmationModal from "../../../shared/components/ConfirmationModal";
 import {
     getOwnerProfileApi,
     updateOwnerProfileApi,
@@ -629,6 +634,8 @@ function BankDetails({ bankDetails, onSave }) {
 export default function OwnerProfilePage({
     onNavigate = () => { },
 }) {
+    const navigate = useNavigate();
+
     const [profile, setProfile] = useState(null);
     const [bankDetails, setBankDetails] = useState(null);
 
@@ -638,6 +645,11 @@ export default function OwnerProfilePage({
     const [profileError, setProfileError] = useState("");
     const [bankError, setBankError] = useState("");
     const [successMessage, setSuccessMessage] = useState("");
+
+    const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+    const [sendingReset, setSendingReset] = useState(false);
+    const [resetError, setResetError] = useState("");
+    const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
     useEffect(() => {
         let mounted = true;
@@ -771,6 +783,49 @@ export default function OwnerProfilePage({
         setSuccessMessage("Bank details updated.");
     };
 
+    const normalizedEmail = profile?.email?.trim().toLowerCase();
+
+    const handleResetPassword = async () => {
+        if (sendingReset) return;
+
+        if (!normalizedEmail) {
+            setResetConfirmOpen(false);
+            navigate("/forgot-password");
+            return;
+        }
+
+        try {
+            setSendingReset(true);
+            setResetError("");
+
+            await forgotPasswordApi(normalizedEmail);
+
+            setResetConfirmOpen(false);
+            navigate("/verify-email", {
+                state: {
+                    email: normalizedEmail,
+                    fromForgotPassword: true,
+                    resendAvailableInSeconds: 60,
+                },
+            });
+        } catch (err) {
+            setResetError(
+                getErrorMessage(
+                    err,
+                    "Unable to start password reset. Please try again."
+                )
+            );
+        } finally {
+            setSendingReset(false);
+        }
+    };
+
+    const handleLogout = () => {
+        tokenManager.clearTokens();
+        window.dispatchEvent(new Event("auth:logout"));
+        navigate("/login", { replace: true });
+    };
+
     if (loading) {
         return (
             <main className="flex min-h-screen items-center justify-center bg-nestly-bg text-nestly-muted">
@@ -862,16 +917,18 @@ export default function OwnerProfilePage({
                         />
 
                         <SettingsRow
-                            icon={LockKeyhole}
-                            title="Account Password"
-                            description="Change your sign-in password."
+                            icon={KeyRound}
+                            title="Reset Password"
+                            description="Send a verification code to your registered email to reset your password."
                             action={
                                 <SecondaryButton
-                                    onClick={() =>
-                                        onNavigate("change-password")
-                                    }
+                                    disabled={sendingReset}
+                                    onClick={() => {
+                                        setResetError("");
+                                        setResetConfirmOpen(true);
+                                    }}
                                 >
-                                    Change Password
+                                    Reset Password
                                 </SecondaryButton>
                             }
                         />
@@ -925,7 +982,8 @@ export default function OwnerProfilePage({
                             description="Sign out from your Nestly account."
                             action={
                                 <button
-                                    onClick={() => onNavigate("logout")}
+                                    type="button"
+                                    onClick={() => setLogoutConfirmOpen(true)}
                                     className="rounded-full border border-red-400/20 px-4 py-2 text-xs text-red-300 transition hover:bg-red-400/10"
                                 >
                                     Log Out
@@ -942,6 +1000,34 @@ export default function OwnerProfilePage({
                     </p>
                 </div>
             </div>
+
+            <ConfirmationModal
+                open={resetConfirmOpen}
+                icon={KeyRound}
+                title="Reset Password?"
+                description={
+                    normalizedEmail
+                        ? `We will send a 6-digit verification code to ${normalizedEmail} to reset your password.`
+                        : "You will be redirected to enter your email address and reset your password."
+                }
+                confirmLabel={normalizedEmail ? "Send Code" : "Continue"}
+                loadingLabel="Sending Code..."
+                loading={sendingReset}
+                error={resetError}
+                onConfirm={handleResetPassword}
+                onClose={() => setResetConfirmOpen(false)}
+            />
+
+            <ConfirmationModal
+                open={logoutConfirmOpen}
+                icon={LogOut}
+                title="Log Out?"
+                description="Are you sure you want to end your current owner session on this device?"
+                confirmLabel="Log Out"
+                variant="danger"
+                onConfirm={handleLogout}
+                onClose={() => setLogoutConfirmOpen(false)}
+            />
         </main>
     );
 }
