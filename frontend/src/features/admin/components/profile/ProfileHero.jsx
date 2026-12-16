@@ -39,10 +39,12 @@ export function ProfileHero({ profile, onProfileUpdated }) {
 
         try {
             const updatedProfile = await updateAdminProfilePhotoApi(file);
-            console.log(updatedProfile);
+            onProfileUpdated?.(updatedProfile);
         } catch (error) {
-            console.log("Status:", error.response?.status);
-            console.log("Response:", error.response?.data);
+            setError(
+                error.response?.data?.detail ||
+                "Unable to update profile picture."
+            );
         } finally {
             URL.revokeObjectURL(localPreview);
             setUploading(false);

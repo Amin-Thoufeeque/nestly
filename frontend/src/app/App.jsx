@@ -1,20 +1,11 @@
-import { useEffect, useState } from "react";
-import { initializeAuth } from "../infrastructure/api/axios";
+import { UserProvider } from "./provider/UserProvider";
+import { useUser } from "./provider/UserContext";
 import AppRoutes from "./router/route";
 
-function App() {
-  const [authInitialized, setAuthInitialized] = useState(false);
+function AppContent() {
+  const { loading } = useUser();
 
-  useEffect(() => {
-    async function initialize() {
-      await initializeAuth();
-      setAuthInitialized(true);
-    }
-
-    initialize();
-  }, []);
-
-  if (!authInitialized) {
+  if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#091512] text-[#d8e2dd]">
         <p>Loading session...</p>
@@ -23,6 +14,14 @@ function App() {
   }
 
   return <AppRoutes />;
+}
+
+function App() {
+  return (
+    <UserProvider>
+      <AppContent />
+    </UserProvider>
+  );
 }
 
 export default App;

@@ -1,9 +1,11 @@
 
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
+import { useUser } from "../../app/provider/UserContext";
 
 export default function OwnerLayout() {
     const [menuOpen, setMenuOpen] = useState(false);
+    const { user } = useUser();
 
     const navItems = [
         { name: "Overview", path: "/owner/overview" },
@@ -52,10 +54,18 @@ export default function OwnerLayout() {
                     <NavLink
                         to="/owner/profile"
                         aria-label="Profile"
-                        title="Profile"
-                        className="hidden h-11 w-11 items-center justify-center rounded-full bg-[#ffb77d] text-[#432719] transition hover:bg-[#ffc493] md:flex"
+                        title={user?.name || "Profile"}
+                        className="hidden h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-[#ffb77d] text-[#432719] transition hover:bg-[#ffc493] md:flex"
                     >
-                        <ProfileIcon />
+                        {user?.profile_picture_url ? (
+                            <img
+                                src={user.profile_picture_url}
+                                alt={user.name || "Owner profile"}
+                                className="h-full w-full object-cover"
+                            />
+                        ) : (
+                            <ProfileIcon />
+                        )}
                     </NavLink>
 
                     {/* Mobile menu button */}
@@ -95,8 +105,18 @@ export default function OwnerLayout() {
                                 onClick={() => setMenuOpen(false)}
                                 className="mt-2 flex items-center gap-3 rounded-xl bg-[#1c2925] px-4 py-3 text-sm text-[#c5d0cb] hover:bg-[#243832]"
                             >
-                                <ProfileIcon />
-                                Profile
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#ffb77d] text-[#432719]">
+                                    {user?.profile_picture_url ? (
+                                        <img
+                                            src={user.profile_picture_url}
+                                            alt={user.name || "Owner profile"}
+                                            className="h-full w-full object-cover"
+                                        />
+                                    ) : (
+                                        <ProfileIcon />
+                                    )}
+                                </div>
+                                {user?.name || "Profile"}
                             </NavLink>
                         </div>
                     </div>

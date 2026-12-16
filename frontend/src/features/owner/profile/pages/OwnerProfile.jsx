@@ -26,7 +26,7 @@ import {
     KeyRound,
 } from "lucide-react";
 
-import { tokenManager } from "../../../../services/tokenManager";
+import { useUser } from "../../../../app/provider/UserContext";
 import { forgotPasswordApi } from "../../../auth/api/authApi";
 import ConfirmationModal from "../../../shared/components/ConfirmationModal";
 import {
@@ -635,11 +635,12 @@ export default function OwnerProfilePage({
     onNavigate = () => { },
 }) {
     const navigate = useNavigate();
+    const { user, updateUser, logout } = useUser();
 
-    const [profile, setProfile] = useState(null);
+    const [profile, setProfile] = useState(user);
     const [bankDetails, setBankDetails] = useState(null);
 
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(!user);
     const [photoUploading, setPhotoUploading] = useState(false);
 
     const [profileError, setProfileError] = useState("");
@@ -668,9 +669,12 @@ export default function OwnerProfilePage({
                 if (!mounted) return;
 
                 if (results[0].status === "fulfilled") {
-                    setProfile(
-                        unwrapResponse(results[0].value, "profile")
+                    const loadedProfile = unwrapResponse(
+                        results[0].value,
+                        "profile"
                     );
+                    setProfile(loadedProfile);
+                    updateUser(loadedProfile);
                 } else {
                     setProfileError(
                         getErrorMessage(
@@ -702,7 +706,7 @@ export default function OwnerProfilePage({
         return () => {
             mounted = false;
         };
-    }, []);
+    }, [updateUser]);
 
     // Update owner name and phone
     const handleProfileSave = async (data) => {
@@ -712,11 +716,16 @@ export default function OwnerProfilePage({
         const response = await updateOwnerProfileApi(data);
         const updatedProfile = unwrapResponse(response, "profile");
 
-        setProfile((previous) => ({
-            ...previous,
+        const mergedProfile = {
             ...updatedProfile,
             ...data,
+        };
+
+        setProfile((previous) => ({
+            ...previous,
+            ...mergedProfile,
         }));
+        updateUser(mergedProfile);
 
         setSuccessMessage("Personal information updated.");
     };
@@ -752,6 +761,7 @@ export default function OwnerProfilePage({
                 ...previous,
                 ...updatedProfile,
             }));
+            updateUser(updatedProfile);
 
             setSuccessMessage("Profile picture updated.");
         } catch (error) {
@@ -821,8 +831,7 @@ export default function OwnerProfilePage({
     };
 
     const handleLogout = () => {
-        tokenManager.clearTokens();
-        window.dispatchEvent(new Event("auth:logout"));
+        logout();
         navigate("/login", { replace: true });
     };
 

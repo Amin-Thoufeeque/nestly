@@ -16,6 +16,7 @@ import PasswordField from "../components/PasswordField";
 import FieldError from "../components/FieldError";
 
 import { tokenManager } from "../../../services/tokenManager";
+import { useUser } from "../../../app/provider/UserContext";
 import { loginUser } from "../api/authApi";
 import { resendOtpApi } from "../api/verifyEmailApi";
 
@@ -114,6 +115,7 @@ const HeroFallback = (
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const { setUser, logout } = useUser();
 
   const [form, setForm] = useState(initialForm);
 
@@ -183,10 +185,9 @@ export default function LoginPage() {
           throw new Error("User role is missing.");
         }
 
-        // Save JWT tokens
+        // Save JWT tokens and user info in context
         tokenManager.setTokens(data.tokens);
-
-        console.log("Login successful:", data.user);
+        setUser(data.user);
 
         // Navigate based on user role
         switch (data.user.role) {
@@ -203,7 +204,7 @@ export default function LoginPage() {
             break;
 
           default:
-            tokenManager.clearTokens();
+            logout();
             setFormError(
               "Your account has an invalid role. Please contact support."
             );
@@ -250,7 +251,7 @@ export default function LoginPage() {
         setSubmitting(false);
       }
     },
-    [form, submitting, navigate]
+    [form, submitting, navigate, setUser, logout]
   );
 
   // Send verification OTP

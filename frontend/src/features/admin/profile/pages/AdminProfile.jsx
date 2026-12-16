@@ -9,7 +9,7 @@ import {
     KeyRound,
 } from "lucide-react";
 
-import { tokenManager } from "../../../../services/tokenManager";
+import { useUser } from "../../../../app/provider/UserContext";
 import { forgotPasswordApi } from "../../../auth/api/authApi";
 import ConfirmationModal from "../../../shared/components/ConfirmationModal";
 import { getAdminProfileApi } from "../api/AdminProfileApi";
@@ -157,11 +157,11 @@ function SecuritySection({ email }) {
 
 function LogoutSection() {
     const navigate = useNavigate();
+    const { logout } = useUser();
     const [confirmOpen, setConfirmOpen] = useState(false);
 
     const handleLogout = () => {
-        tokenManager.clearTokens();
-        window.dispatchEvent(new Event("auth:logout"));
+        logout();
         navigate("/login", { replace: true });
     };
 
@@ -233,8 +233,9 @@ function ProfileLoading() {
 ---------------------------------- */
 
 export default function AdminProfile() {
-    const [profile, setProfile] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const { user, updateUser } = useUser();
+    const [profile, setProfile] = useState(user);
+    const [loading, setLoading] = useState(!user);
     const [error, setError] = useState("");
 
     useEffect(() => {
@@ -246,13 +247,19 @@ export default function AdminProfile() {
 
                 if (isMounted) {
                     setProfile(data);
+                    updateUser(data);
                 }
             } catch (err) {
                 if (isMounted) {
-                    setError(
-                        err.response?.data?.detail ||
-                        "Unable to load administrator profile."
-                    );
+                    setProfile((current) => {
+                        if (!current) {
+                            setError(
+                                err.response?.data?.detail ||
+                                "Unable to load administrator profile."
+                            );
+                        }
+                        return current;
+                    });
                 }
             } finally {
                 if (isMounted) {
@@ -266,7 +273,15 @@ export default function AdminProfile() {
         return () => {
             isMounted = false;
         };
-    }, []);
+    }, [updateUser]);
+
+    const handleProfileUpdated = (updatedProfile) => {
+        setProfile((prev) => ({
+            ...prev,
+            ...updatedProfile,
+        }));
+        updateUser(updatedProfile);
+    };
 
     return (
         <div className="min-h-screen bg-nestly-bg font-sans text-nestly-text">
@@ -294,14 +309,16 @@ export default function AdminProfile() {
                     </div>
                 ) : (
                     <>
-                        <ProfileHero profile={profile} />
+                        <ProfileHero
+                            profile={profile}
+                            onProfileUpdated={handleProfileUpdated}
+                        />
 
                         <div className="mt-6 space-y-6">
-                            <PersonalInformation profile={profile} onProfileUpdated={(updatedProfile) =>
-                                setProfile((prev) => ({
-                                    ...prev,
-                                    ...updatedProfile,
-                                }))} />
+                            <PersonalInformation
+                                profile={profile}
+                                onProfileUpdated={handleProfileUpdated}
+                            />
 
                             <SecuritySection email={profile?.email} />
 

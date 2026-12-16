@@ -2,9 +2,11 @@
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { UserRound } from "lucide-react";
+import { useUser } from "../../app/provider/UserContext";
 
 export default function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { user } = useUser();
 
   const navItems = [
     { name: "Overview", path: "/admin/overview" },
@@ -55,16 +57,24 @@ export default function AdminLayout() {
             to="/admin/profile"
             className="hidden items-center gap-3 rounded-xl p-2 transition hover:bg-[#16221e] md:flex"
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#ffb77d] text-[#432719]">
-              <UserRound size={20} />
+            <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-[#ffb77d] text-[#432719]">
+              {user?.profile_picture_url ? (
+                <img
+                  src={user.profile_picture_url}
+                  alt={user.name || "Admin profile"}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <UserRound size={20} />
+              )}
             </div>
 
             <div>
               <p className="text-sm font-medium text-white">
-                Nordic Ops
+                {user?.name || "Admin"}
               </p>
               <p className="text-[10px] font-bold tracking-widest text-[#d5b7a2]">
-                SUPERADMIN
+                {user?.role || "ADMIN"}
               </p>
             </div>
           </NavLink>
@@ -104,18 +114,27 @@ export default function AdminLayout() {
               {/* Mobile profile */}
               <NavLink
                 to="/admin/profile"
-                className="hidden items-center gap-3 rounded-xl p-2 transition hover:bg-[#16221e] md:flex"
+                onClick={() => setMenuOpen(false)}
+                className="mt-2 flex items-center gap-3 rounded-xl bg-[#1c2925] p-3 transition hover:bg-[#243832]"
               >
-                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#ffb77d] text-[#432719]">
-                  <UserRound size={20} />
+                <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-[#ffb77d] text-[#432719]">
+                  {user?.profile_picture_url ? (
+                    <img
+                      src={user.profile_picture_url}
+                      alt={user.name || "Admin profile"}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <UserRound size={20} />
+                  )}
                 </div>
 
                 <div>
                   <p className="text-sm font-medium text-white">
-                    Nordic Ops
+                    {user?.name || "Admin"}
                   </p>
                   <p className="text-[10px] font-bold tracking-widest text-[#d5b7a2]">
-                    SUPERADMIN
+                    {user?.role || "ADMIN"}
                   </p>
                 </div>
               </NavLink>

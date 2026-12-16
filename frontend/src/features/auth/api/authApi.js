@@ -28,6 +28,13 @@ export const forgotPasswordApi = async (email) => {
   return response.data;
 };
 
+// Get current authenticated user profile
+export const getCurrentUserApi = async () => {
+  const response = await api.get("/api/auth/profile/");
+
+  return response.data;
+};
+
 // Reset password
 export const resetPasswordApi = async (
   resetToken,
