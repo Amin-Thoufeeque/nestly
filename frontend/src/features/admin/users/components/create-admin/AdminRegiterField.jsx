@@ -1,17 +1,21 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
+import { validateName, validateStrongPassword } from "../../../../shared/utils/validation";
 
 const validators = {
+    name: (value) => validateName(value),
+
     email: (value) =>
-        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+            ? ""
+            : "Please enter a valid email address.",
 
     phone: (value) =>
-        /^[6-9]\d{9}$/.test(value),
-};
+        /^[6-9]\d{9}$/.test(value)
+            ? ""
+            : "Enter a valid 10-digit Indian mobile number.",
 
-const validationMessages = {
-    email: "Please enter a valid email address.",
-    phone: "Enter a valid 10-digit Indian mobile number.",
+    password: (value) => validateStrongPassword(value),
 };
 
 export default function AdminRegisterField({
@@ -31,21 +35,21 @@ export default function AdminRegisterField({
     const inputType =
         isPassword && showPassword ? "text" : type;
 
-    const isValidatedField = ["email", "phone"].includes(name);
+    const isValidatedField = ["name", "email", "phone", "password"].includes(name);
 
-    const isValid =
-        !isValidatedField ||
-        value === "" ||
-        validators[name](value);
+    const validationError =
+        isValidatedField && value !== ""
+            ? validators[name](value)
+            : "";
 
     const showError =
         touched &&
-        (!isValid || (required && value.trim() === ""));
+        (Boolean(validationError) || (required && value.trim() === ""));
 
     const errorMessage =
         value.trim() === ""
             ? `${label} is required.`
-            : validationMessages[name];
+            : validationError;
 
     return (
         <div>

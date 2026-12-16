@@ -17,6 +17,7 @@ import PasswordField from "../components/PasswordField";
 import FieldError from "../components/FieldError";
 
 import { registerUser } from "../api/authApi";
+import { validateName, validateStrongPassword } from "../../shared/utils/validation";
 
 const HeroPanel = lazy(() => import("../components/HeroPanel"));
 
@@ -344,11 +345,25 @@ export default function RegisterPage() {
       setErrors({});
       setApiError("");
 
-      // Client-side password validation.
+      // Client-side name and password validation.
+      const validationErrors = {};
+      const nameError = validateName(form.name);
+      const passwordError = validateStrongPassword(form.password);
+
+      if (nameError) {
+        validationErrors.name = nameError;
+      }
+
+      if (passwordError) {
+        validationErrors.password = passwordError;
+      }
+
       if (form.password !== form.confirmPassword) {
-        setErrors({
-          confirm_password: "Passwords do not match.",
-        });
+        validationErrors.confirm_password = "Passwords do not match.";
+      }
+
+      if (Object.keys(validationErrors).length > 0) {
+        setErrors(validationErrors);
         return;
       }
 

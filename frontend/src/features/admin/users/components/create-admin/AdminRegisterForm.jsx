@@ -1,5 +1,6 @@
 import { useState } from "react";
 import AdminRegisterField from "./AdminRegiterField";
+import { validateName, validateStrongPassword } from "../../../../shared/utils/validation";
 
 const initialForm = {
     name: "",
@@ -10,6 +11,7 @@ const initialForm = {
 
 export default function AdminRegisterForm({ onSubmit, loading }) {
     const [form, setForm] = useState(initialForm);
+    const [formError, setFormError] = useState("");
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -18,11 +20,28 @@ export default function AdminRegisterForm({ onSubmit, loading }) {
             ...prev,
             [name]: value,
         }));
+        setFormError("");
     };
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        onSubmit(form);
+
+        const nameError = validateName(form.name);
+        if (nameError) {
+            setFormError(nameError);
+            return;
+        }
+
+        const passwordError = validateStrongPassword(form.password);
+        if (passwordError) {
+            setFormError(passwordError);
+            return;
+        }
+
+        onSubmit({
+            ...form,
+            name: form.name.trim(),
+        });
     };
 
     return (
@@ -80,6 +99,15 @@ export default function AdminRegisterForm({ onSubmit, loading }) {
                     value={form.password}
                     onChange={handleChange}
                 />
+
+                {formError && (
+                    <p
+                        role="alert"
+                        className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-xs text-red-400"
+                    >
+                        {formError}
+                    </p>
+                )}
 
                 <button
                     type="submit"

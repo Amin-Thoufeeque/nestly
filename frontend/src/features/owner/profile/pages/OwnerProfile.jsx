@@ -29,6 +29,7 @@ import {
 import { useUser } from "../../../../app/provider/UserContext";
 import { forgotPasswordApi } from "../../../auth/api/authApi";
 import ConfirmationModal from "../../../shared/components/ConfirmationModal";
+import { validateName } from "../../../shared/utils/validation";
 import {
     getOwnerProfileApi,
     updateOwnerProfileApi,
@@ -329,8 +330,9 @@ function PersonalInformation({ profile, onSave }) {
     };
 
     const save = async () => {
-        if (!name.trim()) {
-            setError("Name cannot be empty.");
+        const nameError = validateName(name);
+        if (nameError) {
+            setError(nameError);
             return;
         }
 

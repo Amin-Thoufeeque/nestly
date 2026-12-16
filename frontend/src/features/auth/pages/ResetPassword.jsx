@@ -7,6 +7,7 @@ import {
 
 import BrandLogo from "../../shared/BrandLogo";
 import { resetPasswordApi } from "../api/authApi";
+import { validateStrongPassword } from "../../shared/utils/validation";
 
 // Password field with show/hide toggle
 const PasswordField = ({
@@ -108,8 +109,9 @@ const ResetPassword = () => {
             return;
         }
 
-        if (password.length < 8) {
-            setError("Password must contain at least 8 characters.");
+        const passwordError = validateStrongPassword(password);
+        if (passwordError) {
+            setError(passwordError);
             return;
         }
 

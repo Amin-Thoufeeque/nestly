@@ -9,6 +9,7 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from .models import User, UserRole
+from .validators import validate_person_name
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -35,6 +36,13 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             "role",
         ]
         read_only_fields = ["id"]
+
+    def validate_name(self, value):
+        return validate_person_name(value)
+
+    def validate_password(self, value):
+        validate_password(value)
+        return value
 
     def validate_email(self, value):
         value = value.strip().lower()
@@ -295,6 +303,9 @@ class AdminCreateSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id"]
 
+    def validate_name(self, value):
+        return validate_person_name(value)
+
     def validate_email(self, value):
         value = value.strip().lower()
 
@@ -363,14 +374,7 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "profile_picture_url"]
 
     def validate_name(self, value):
-        value = value.strip()
-
-        if not value:
-            raise serializers.ValidationError(
-                "Name cannot be empty."
-            )
-
-        return value
+        return validate_person_name(value)
 
     def validate_phone(self, value):
         value = value.strip()

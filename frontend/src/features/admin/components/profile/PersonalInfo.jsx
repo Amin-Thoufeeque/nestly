@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { UserRound, Mail, Phone, Shield, Pencil, X, Check } from "lucide-react";
 import { updateAdminProfileApi } from "../../profile/api/AdminProfileApi";
+import { validateName } from "../../../shared/utils/validation";
 import ProfileCard from "./ProfileCard";
 import SectionHeader from "./SectionHeader";
 
@@ -68,8 +69,9 @@ export default function PersonalInformation({ profile, onProfileUpdated }) {
         const name = formData.name.trim();
         const phone = formData.phone.trim();
 
-        if (!name) {
-            setError("Name cannot be empty.");
+        const nameError = validateName(name);
+        if (nameError) {
+            setError(nameError);
             return;
         }
 
