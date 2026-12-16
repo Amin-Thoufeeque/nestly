@@ -15,6 +15,7 @@ const ResetPassword = lazy(() => import("../../features/auth/pages/ResetPassword
 // =========================
 // GUEST
 // =========================
+const GuestLayout = lazy(() => import("../../features/guest/GuestLayout"));
 const HomePage = lazy(() => import("../../features/guest/home/pages/Home"));
 
 // =========================
@@ -86,8 +87,10 @@ function AppRoutes() {
                     <Route path="/forgot-password" element={<ForgotPassword />} />
                     <Route path="/reset-password" element={<ResetPassword />} />
 
-                    {/* Guest */}
-                    <Route path="/home" element={<HomePage />} />
+                    {/* Guest / User */}
+                    <Route element={<GuestLayout />}>
+                        <Route path="/home" element={<HomePage />} />
+                    </Route>
 
                     {/* Admin */}
                     <Route path="/admin" element={<AdminLayout />}>
@@ -99,10 +102,10 @@ function AppRoutes() {
                         <Route path="users" element={<UserManagement />} />
                         <Route path="overview" element={<AdminOverviewPage />} />
                         <Route path="properties" element={<AdminPropertiesPage />} />
+                        <Route path="property-approval" element={<PropertyApprovalPage />} />
                         <Route path="profile" element={<AdminProfilePage />} />
                     </Route>
                     <Route path="admin/create-admin" element={<CreateAdminPage />} />
-                    <Route path="admin/property-approval" element={<PropertyApprovalPage />} />
 
                     {/* Owner */}
                     <Route path="/owner" element={<OwnerLayout />}>

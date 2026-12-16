@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { UserRound } from "lucide-react";
 import { useUser } from "../../app/provider/UserContext";
@@ -146,7 +146,15 @@ export default function AdminLayout() {
 
       {/* Page content */}
       <main>
-        <Outlet />
+        <Suspense
+          fallback={
+            <div className="flex min-h-[60vh] items-center justify-center text-sm text-[#c5d0cb]">
+              Loading page...
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );
