@@ -169,6 +169,10 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     "Nestly <noreply@nestly.com>"
 )
 
+BREVO_API_KEY = env("BREVO_API_KEY", default="")
+BREVO_SENDER_EMAIL = env("BREVO_SENDER_EMAIL", default="")
+BREVO_SENDER_NAME = env("BREVO_SENDER_NAME", default="Nestly")
+
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),

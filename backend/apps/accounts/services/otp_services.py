@@ -1,13 +1,17 @@
 
 import hashlib
 import hmac
+import json
 import logging
 import secrets
+import ssl
+import urllib.error
+import urllib.request
 
 from datetime import timedelta
 
+import certifi
 from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 
@@ -52,35 +56,96 @@ def hash_otp(user_id, purpose, otp):
     ).hexdigest()
 
 
-def send_otp_email(email, otp, purpose):
-    """Send the OTP email."""
+BREVO_EMAIL_API_URL = "https://api.brevo.com/v3/smtp/email"
+BREVO_REQUEST_TIMEOUT_SECONDS = 10
+
+
+def _build_otp_email_content(otp, purpose):
+    """Build subject, plain text, and HTML content for an OTP email."""
 
     if purpose == OTPPurpose.EMAIL_VERIFICATION:
         subject = "Verify your Nestly email"
-        message = (
-            f"Your Nestly verification code is {otp}.\n\n"
-            "This code expires in 10 minutes.\n"
-            "Do not share this code with anyone."
-        )
-
+        heading = "Verify your email address"
+        intro = "Use the verification code below to verify your Nestly account."
     elif purpose == OTPPurpose.PASSWORD_RESET:
         subject = "Reset your Nestly password"
-        message = (
-            f"Your Nestly password reset code is {otp}.\n\n"
-            "This code expires in 10 minutes.\n"
-            "Do not share this code with anyone."
-        )
-
+        heading = "Reset your password"
+        intro = "Use the code below to reset your Nestly password."
     else:
         raise ValueError("Unsupported OTP purpose.")
 
-    send_mail(
-        subject=subject,
-        message=message,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[email],
-        fail_silently=False,
+    text_content = (
+        f"{intro}\n\n"
+        f"Your code is: {otp}\n\n"
+        "This code expires in 10 minutes.\n"
+        "Do not share this code with anyone."
     )
+
+    html_content = (
+        f"<html><body>"
+        f"<h2>{heading}</h2>"
+        f"<p>{intro}</p>"
+        f"<p style=\"font-size: 24px; font-weight: bold; letter-spacing: 4px;\">{otp}</p>"
+        f"<p>This code expires in 10 minutes. Do not share this code with anyone.</p>"
+        f"</body></html>"
+    )
+
+    return subject, text_content, html_content
+
+
+def send_otp_email(email, otp, purpose):
+    """Send the OTP email via Brevo transactional email API."""
+
+    api_key = getattr(settings, "BREVO_API_KEY", "")
+    sender_email = getattr(settings, "BREVO_SENDER_EMAIL", "")
+    sender_name = getattr(settings, "BREVO_SENDER_NAME", "Nestly") or "Nestly"
+
+    if not api_key or not sender_email:
+        raise RuntimeError(
+            "Brevo email settings (BREVO_API_KEY, BREVO_SENDER_EMAIL) are not configured."
+        )
+
+    subject, text_content, html_content = _build_otp_email_content(otp, purpose)
+
+    payload = {
+        "sender": {
+            "name": sender_name,
+            "email": sender_email,
+        },
+        "to": [{"email": email}],
+        "subject": subject,
+        "textContent": text_content,
+        "htmlContent": html_content,
+    }
+
+    request = urllib.request.Request(
+        url=BREVO_EMAIL_API_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "accept": "application/json",
+            "content-type": "application/json",
+            "api-key": api_key,
+        },
+        method="POST",
+    )
+
+    ssl_context = ssl.create_default_context(cafile=certifi.where())
+
+    try:
+        with urllib.request.urlopen(
+            request,
+            timeout=BREVO_REQUEST_TIMEOUT_SECONDS,
+            context=ssl_context,
+        ) as response:
+            if response.status < 200 or response.status >= 300:
+                raise RuntimeError(
+                    f"Brevo API returned unexpected status {response.status}"
+                )
+    except urllib.error.HTTPError as exc:
+        error_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(
+            f"Brevo API error ({exc.code}): {error_body}"
+        ) from exc
 
 
 def _deliver_otp(email, otp, purpose):

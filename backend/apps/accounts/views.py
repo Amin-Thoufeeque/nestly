@@ -312,11 +312,18 @@ class ForgotPasswordView(APIView):
 
         email = serializer.validated_data["email"]
 
-        user = User.objects.filter(
-            email__iexact=email,
-            is_active=True,
-            blocked_at__isnull=True,
-        ).first()
+        user = User.objects.filter(email__iexact=email).first()
+
+        if user and (not user.is_active or user.is_blocked):
+            return Response(
+                {
+                    "error": {
+                        "code": "ACCOUNT_BLOCKED",
+                        "message": "Your account is inactive or blocked.",
+                    }
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         # Only issue OTP if an eligible user exists.
         if user:
@@ -367,11 +374,7 @@ class VerifyPasswordResetOTPView(APIView):
         # OTP successfully verified.
         if verification_status == "SUCCESS":
 
-            user = User.objects.filter(
-                email__iexact=email,
-                is_active=True,
-                blocked_at__isnull=True,
-            ).first()
+            user = User.objects.filter(email__iexact=email).first()
 
             if not user:
                 return Response(
@@ -382,6 +385,17 @@ class VerifyPasswordResetOTPView(APIView):
                         }
                     },
                     status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if not user.is_active or user.is_blocked:
+                return Response(
+                    {
+                        "error": {
+                            "code": "ACCOUNT_BLOCKED",
+                            "message": "Your account is inactive or blocked."
+                        }
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
                 )
 
             # Generate a temporary reset token.
@@ -516,6 +530,17 @@ class ResetPasswordView(APIView):
                     }
                 },
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not user.is_active or user.is_blocked:
+            return Response(
+                {
+                    "error": {
+                        "code": "ACCOUNT_BLOCKED",
+                        "message": "Your account is inactive or blocked."
+                    }
+                },
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         # Validate password against Django password validators
