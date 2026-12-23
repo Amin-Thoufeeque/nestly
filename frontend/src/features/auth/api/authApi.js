@@ -19,6 +19,16 @@ export const loginUser = async (credentials) => {
   return response.data;
 };
 
+export const getGoogleAuthConfigApi = async () => {
+  const response = await api.get("/api/auth/google/config/");
+  return response.data;
+};
+
+export const googleAuthApi = async (payload) => {
+  const response = await api.post("/api/auth/google/", payload);
+  return response.data;
+};
+
 // Request password-reset OTP
 export const forgotPasswordApi = async (email) => {
   const response = await api.post("api/auth/forgot-password/", {

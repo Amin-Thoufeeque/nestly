@@ -1,12 +1,15 @@
 from django.urls import path
 from .views import (RegisterView, LoginView, UserProfileView, VerifyEmailView, ResendOTPView, AdminUserListView,
                     ForgotPasswordView, VerifyPasswordResetOTPView, ResetPasswordView, AdminUserStatusView,
-                    CustomTokenRefreshView, AdminCreateView, OwnerBankDetailsView)
+                    CustomTokenRefreshView, AdminCreateView, OwnerBankDetailsView,
+                    GoogleAuthView, GoogleAuthConfigView)
 
 urlpatterns = [
     path("auth/register/", RegisterView.as_view(), name="register"),
     path("auth/verify-email/", VerifyEmailView.as_view(), name="verify-email"),
     path("auth/login/", LoginView.as_view(), name="login"),
+    path("auth/google/", GoogleAuthView.as_view(), name="google-auth"),
+    path("auth/google/config/", GoogleAuthConfigView.as_view(), name="google-auth-config"),
     path("auth/profile/", UserProfileView.as_view(), name="profile"),
     path("auth/resend-otp/", ResendOTPView.as_view(), name="resend-otp",),
     path(

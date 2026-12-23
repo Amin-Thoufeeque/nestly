@@ -36,6 +36,7 @@ from rest_framework.generics import RetrieveAPIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import OTPPurpose, User
+from django.conf import settings
 from .serializers import (
     UserRegistrationSerializer,
     UserLoginSerializer,
@@ -46,7 +47,13 @@ from .serializers import (
     VerifyPasswordResetOTPSerializer,
     ResetPasswordSerializer,
     AdminUserStatusSerializer,
-    CustomTokenRefreshSerializer
+    CustomTokenRefreshSerializer,
+    GoogleAuthSerializer,
+)
+
+from .services.google_auth_services import (
+    GoogleAuthError,
+    authenticate_google_user,
 )
 
 from .services.otp_services import (
@@ -799,3 +806,96 @@ class OwnerBankDetailsView(APIView):
         serializer.save()
 
         return Response(serializer.data)
+
+
+class GoogleAuthConfigView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(
+            {
+                "client_id": getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "") or "",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class GoogleAuthView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = GoogleAuthSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        code = serializer.validated_data.get("code", "")
+        raw_id_token = serializer.validated_data.get("id_token", "")
+        requested_role = serializer.validated_data.get("role", UserRole.GUEST)
+
+        try:
+            google_user = authenticate_google_user(
+                code=code,
+                id_token=raw_id_token,
+            )
+        except GoogleAuthError as exc:
+            return Response(
+                {
+                    "error": {
+                        "code": exc.code,
+                        "message": exc.message,
+                    }
+                },
+                status=exc.status_code,
+            )
+
+        email = google_user["email"]
+        user = User.objects.filter(email__iexact=email).first()
+        is_new_user = False
+
+        if user:
+            if not user.is_active or user.is_blocked:
+                return Response(
+                    {
+                        "error": {
+                            "code": "ACCOUNT_DISABLED",
+                            "message": "Your account is inactive or blocked.",
+                        }
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            fields_to_update = []
+            if not user.is_email_verified:
+                user.email_verified_at = timezone.now()
+                fields_to_update.append("email_verified_at")
+            if not user.profile_picture_url and google_user.get("picture"):
+                user.profile_picture_url = google_user["picture"]
+                fields_to_update.append("profile_picture_url")
+
+            if fields_to_update:
+                user.save(update_fields=fields_to_update)
+        else:
+            is_new_user = True
+            user = User.objects.create_user(
+                email=email,
+                name=google_user["name"],
+                phone=None,
+                password=None,
+                role=requested_role,
+                email_verified_at=timezone.now(),
+                profile_picture_url=google_user.get("picture"),
+            )
+
+        refresh = RefreshToken.for_user(user)
+
+        return Response(
+            {
+                "message": "Login successful.",
+                "user": UserSerializer(user).data,
+                "tokens": {
+                    "refresh": str(refresh),
+                    "access": str(refresh.access_token),
+                },
+                "is_new_user": is_new_user,
+            },
+            status=status.HTTP_200_OK,
+        )

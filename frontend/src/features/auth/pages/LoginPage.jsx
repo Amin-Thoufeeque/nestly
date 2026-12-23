@@ -19,6 +19,7 @@ import { tokenManager } from "../../../services/tokenManager";
 import { useUser } from "../../../app/provider/UserContext";
 import { loginUser } from "../api/authApi";
 import { resendOtpApi } from "../api/verifyEmailApi";
+import { useGoogleAuth } from "../hooks/useGoogleAuth";
 
 const HeroPanel = lazy(() => import("../components/LoginHeroPanel"));
 
@@ -97,14 +98,16 @@ const SecurityIcon = (
   </svg>
 );
 
-const GoogleButton = memo(function GoogleButton() {
+const GoogleButton = memo(function GoogleButton({ onClick, disabled, loading }) {
   return (
     <button
       type="button"
-      className="flex h-[54px] w-full items-center justify-center gap-3 rounded-full bg-[#172320] text-sm text-[#d9e5e1] transition hover:bg-[#202e29]"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex h-[54px] w-full items-center justify-center gap-3 rounded-full bg-[#172320] text-sm text-[#d9e5e1] transition hover:bg-[#202e29] disabled:cursor-not-allowed disabled:opacity-60"
     >
       <span className="text-xl font-bold text-[#4285F4]">G</span>
-      Sign in with Google
+      {loading ? "Signing in with Google..." : "Sign in with Google"}
     </button>
   );
 });
@@ -130,6 +133,10 @@ export default function LoginPage() {
 
   const [verificationEmail, setVerificationEmail] =
     useState("");
+
+  const { signInWithGoogle, googleLoading } = useGoogleAuth({
+    onError: setFormError,
+  });
 
   const isDesktop = useIsDesktop();
 
@@ -262,7 +269,7 @@ export default function LoginPage() {
       setResending(true);
       setFormError("");
 
-      const data = await resendOtpApi(verificationEmail);
+      await resendOtpApi(verificationEmail);
 
       navigate("/verify-email", {
         state: {
@@ -435,7 +442,11 @@ export default function LoginPage() {
 
           </div>
 
-          <GoogleButton />
+          <GoogleButton
+            onClick={() => signInWithGoogle()}
+            disabled={submitting || googleLoading}
+            loading={googleLoading}
+          />
 
           {/* Security note */}
           <div className="mt-6 flex items-center justify-center gap-2 text-[10px] font-semibold tracking-wide text-[#8d8278]">

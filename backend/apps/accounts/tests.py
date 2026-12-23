@@ -7,10 +7,17 @@ from django.core import signing
 from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIRequestFactory
 
-from .models import OTPPurpose
+from .models import OTPPurpose, UserRole
+from .services.google_auth_services import (
+    GoogleAuthError,
+    exchange_code_for_id_token,
+    verify_google_id_token,
+)
 from .services.otp_services import BREVO_EMAIL_API_URL, send_otp_email
 from .views import (
     ForgotPasswordView,
+    GoogleAuthConfigView,
+    GoogleAuthView,
     ResetPasswordView,
     VerifyPasswordResetOTPView,
 )
@@ -161,3 +168,155 @@ class BlockedUserPasswordResetTests(SimpleTestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.data["error"]["code"], "ACCOUNT_BLOCKED")
         blocked_user.set_password.assert_not_called()
+
+
+class GoogleAuthServiceTests(SimpleTestCase):
+    @override_settings(
+        GOOGLE_OAUTH_CLIENT_ID="test-client-id",
+        GOOGLE_OAUTH_CLIENT_SECRET="test-client-secret",
+    )
+    @patch("apps.accounts.services.google_auth_services.urllib.request.urlopen")
+    def test_exchange_code_for_id_token_success(self, mock_urlopen):
+        mock_response = MagicMock()
+        mock_response.read.return_value = json.dumps({"id_token": "raw-id-token"}).encode("utf-8")
+        mock_urlopen.return_value.__enter__.return_value = mock_response
+
+        token = exchange_code_for_id_token("auth-code-123")
+
+        self.assertEqual(token, "raw-id-token")
+        mock_urlopen.assert_called_once()
+
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID="", GOOGLE_OAUTH_CLIENT_SECRET="")
+    def test_exchange_code_raises_when_not_configured(self):
+        with self.assertRaises(GoogleAuthError) as ctx:
+            exchange_code_for_id_token("auth-code-123")
+
+        self.assertEqual(ctx.exception.code, "GOOGLE_OAUTH_NOT_CONFIGURED")
+        self.assertEqual(ctx.exception.status_code, 503)
+
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID="test-client-id")
+    @patch("apps.accounts.services.google_auth_services.google_id_token.verify_oauth2_token")
+    def test_verify_google_id_token_success(self, mock_verify):
+        mock_verify.return_value = {
+            "iss": "https://accounts.google.com",
+            "email": "Evelyn@Example.com",
+            "email_verified": True,
+            "name": "Evelyn Vane",
+            "picture": "https://example.com/avatar.jpg",
+            "sub": "google-sub-1",
+        }
+
+        claims = verify_google_id_token("raw-id-token")
+
+        self.assertEqual(claims["email"], "evelyn@example.com")
+        self.assertEqual(claims["name"], "Evelyn Vane")
+        self.assertEqual(claims["picture"], "https://example.com/avatar.jpg")
+
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID="test-client-id")
+    @patch("apps.accounts.services.google_auth_services.google_id_token.verify_oauth2_token")
+    def test_verify_google_id_token_rejects_unverified_email(self, mock_verify):
+        mock_verify.return_value = {
+            "iss": "https://accounts.google.com",
+            "email": "evelyn@example.com",
+            "email_verified": False,
+        }
+
+        with self.assertRaises(GoogleAuthError) as ctx:
+            verify_google_id_token("raw-id-token")
+
+        self.assertEqual(ctx.exception.code, "GOOGLE_EMAIL_NOT_VERIFIED")
+
+
+class GoogleAuthViewTests(SimpleTestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID="test-client-id")
+    def test_google_auth_config_returns_client_id(self):
+        request = self.factory.get("/api/auth/google/config/")
+        response = GoogleAuthConfigView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["client_id"], "test-client-id")
+
+    def test_google_auth_requires_code_or_id_token(self):
+        request = self.factory.post("/api/auth/google/", {}, format="json")
+        response = GoogleAuthView.as_view()(request)
+
+        self.assertEqual(response.status_code, 400)
+
+    @patch("apps.accounts.views.RefreshToken.for_user")
+    @patch("apps.accounts.views.User.objects.create_user")
+    @patch("apps.accounts.views.User.objects.filter")
+    @patch("apps.accounts.views.authenticate_google_user")
+    def test_google_auth_creates_new_user_with_requested_role(
+        self,
+        mock_auth,
+        mock_filter,
+        mock_create_user,
+        mock_refresh_for_user,
+    ):
+        mock_auth.return_value = {
+            "email": "newowner@example.com",
+            "name": "New Owner",
+            "picture": "https://example.com/pic.jpg",
+            "sub": "sub-123",
+        }
+        mock_filter.return_value.first.return_value = None
+
+        created_user = MagicMock(
+            id=10,
+            name="New Owner",
+            email="newowner@example.com",
+            phone=None,
+            role=UserRole.OWNER,
+            profile_picture_url="https://example.com/pic.jpg",
+            is_email_verified=True,
+            created_at="2026-12-22T00:00:00Z",
+        )
+        created_user.has_usable_password.return_value = False
+        mock_create_user.return_value = created_user
+
+        mock_refresh = MagicMock()
+        mock_refresh.__str__.return_value = "refresh-token"
+        mock_refresh.access_token = "access-token"
+        mock_refresh_for_user.return_value = mock_refresh
+
+        request = self.factory.post(
+            "/api/auth/google/",
+            {"code": "google-code", "role": UserRole.OWNER},
+            format="json",
+        )
+        response = GoogleAuthView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["is_new_user"])
+        self.assertEqual(response.data["tokens"]["access"], "access-token")
+        self.assertEqual(response.data["tokens"]["refresh"], "refresh-token")
+        mock_create_user.assert_called_once()
+        self.assertEqual(mock_create_user.call_args.kwargs["role"], UserRole.OWNER)
+        self.assertIsNone(mock_create_user.call_args.kwargs["phone"])
+
+    @patch("apps.accounts.views.User.objects.filter")
+    @patch("apps.accounts.views.authenticate_google_user")
+    def test_google_auth_rejects_blocked_user(self, mock_auth, mock_filter):
+        mock_auth.return_value = {
+            "email": "blocked@example.com",
+            "name": "Blocked User",
+            "picture": None,
+            "sub": "sub-999",
+        }
+        mock_filter.return_value.first.return_value = MagicMock(
+            is_active=True,
+            is_blocked=True,
+        )
+
+        request = self.factory.post(
+            "/api/auth/google/",
+            {"id_token": "raw-id-token"},
+            format="json",
+        )
+        response = GoogleAuthView.as_view()(request)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.data["error"]["code"], "ACCOUNT_DISABLED")

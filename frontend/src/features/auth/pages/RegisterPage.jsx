@@ -17,6 +17,7 @@ import PasswordField from "../components/PasswordField";
 import FieldError from "../components/FieldError";
 
 import { registerUser } from "../api/authApi";
+import { useGoogleAuth } from "../hooks/useGoogleAuth";
 import { validateName, validateStrongPassword } from "../../shared/utils/validation";
 
 const HeroPanel = lazy(() => import("../components/HeroPanel"));
@@ -205,7 +206,11 @@ const TermsCheckbox = memo(function TermsCheckbox({
   );
 });
 
-const SocialSection = memo(function SocialSection() {
+const SocialSection = memo(function SocialSection({
+  onGoogleClick,
+  disabled,
+  loading,
+}) {
   return (
     <>
       <div className="my-5 flex items-center gap-3">
@@ -218,10 +223,12 @@ const SocialSection = memo(function SocialSection() {
 
       <button
         type="button"
-        className="flex h-[50px] w-full items-center justify-center gap-3 rounded-full bg-[#06100e] text-sm text-[#d9e5e1] transition hover:bg-[#212c2a]"
+        onClick={onGoogleClick}
+        disabled={disabled}
+        className="flex h-[50px] w-full items-center justify-center gap-3 rounded-full bg-[#06100e] text-sm text-[#d9e5e1] transition hover:bg-[#212c2a] disabled:cursor-not-allowed disabled:opacity-60"
       >
         <span className="text-lg font-bold text-[#4285F4]">G</span>
-        Continue with Google
+        {loading ? "Connecting with Google..." : "Continue with Google"}
       </button>
 
       <p className="mt-5 text-center text-xs text-[#dac2b3]">
@@ -293,6 +300,10 @@ export default function RegisterPage() {
 
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState("");
+
+  const { signInWithGoogle, googleLoading } = useGoogleAuth({
+    onError: setApiError,
+  });
 
   const isDesktop = useIsDesktop();
 
@@ -568,7 +579,11 @@ export default function RegisterPage() {
               </button>
             </form>
 
-            <SocialSection />
+            <SocialSection
+              onGoogleClick={() => signInWithGoogle({ role: form.role })}
+              disabled={submitting || googleLoading}
+              loading={googleLoading}
+            />
           </div>
 
           <PageFooter />

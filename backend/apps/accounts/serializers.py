@@ -645,3 +645,20 @@ class OwnerProfileSerializer(serializers.ModelSerializer):
         instance.save()
 
         return instance
+
+
+class GoogleAuthSerializer(serializers.Serializer):
+    code = serializers.CharField(required=False, allow_blank=False, trim_whitespace=True)
+    id_token = serializers.CharField(required=False, allow_blank=False, trim_whitespace=True)
+    role = serializers.ChoiceField(
+        choices=[UserRole.GUEST, UserRole.OWNER],
+        required=False,
+        default=UserRole.GUEST,
+    )
+
+    def validate(self, attrs):
+        if not attrs.get("code") and not attrs.get("id_token"):
+            raise serializers.ValidationError(
+                "Either an authorization code or a Google ID token is required."
+            )
+        return attrs

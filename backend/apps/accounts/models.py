@@ -18,7 +18,7 @@ class UserRole(models.TextChoices):
 class UserManager(BaseUserManager):
     use_in_migrations = True
 
-    def create_user(self, email, name, phone, password=None, **extra_fields):
+    def create_user(self, email, name, phone=None, password=None, **extra_fields):
         if not email:
             raise ValueError("Email is required")
 
@@ -72,6 +72,8 @@ class User(AbstractBaseUser):
 
     phone = models.CharField(
         max_length=10,
+        null=True,
+        blank=True,
         validators=[
             RegexValidator(
                 regex=PHONE_REGEX,
@@ -161,7 +163,7 @@ class User(AbstractBaseUser):
 
         constraints = [
             models.CheckConstraint(
-                condition=Q(phone__regex=PHONE_REGEX),
+                condition=Q(phone__isnull=True) | Q(phone__regex=PHONE_REGEX),
                 name="users_phone_format"
             ),
             models.CheckConstraint(
