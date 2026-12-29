@@ -17,6 +17,8 @@ import {
     ConciergeBell,
 } from "lucide-react";
 
+import BookingHoldModal from "../../bookings/components/BookingHoldModal";
+
 const categories = [
     "All stays",
     "Coastal cliffs",
@@ -155,7 +157,7 @@ function SectionHeading({
 }
 
 // Individual property card
-function StayCard({ stay, saved, onToggleSave }) {
+function StayCard({ stay, saved, onToggleSave, onReserve }) {
     return (
         <article className="group overflow-hidden rounded-[22px] border border-white/[0.05] bg-nestly-surface transition duration-300 hover:-translate-y-1 hover:border-white/10">
 
@@ -229,6 +231,7 @@ function StayCard({ stay, saved, onToggleSave }) {
 
                     <button
                         type="button"
+                        onClick={() => onReserve(stay)}
                         className="rounded-full bg-white/[0.07] px-4 py-2 text-[11px] font-semibold text-nestly-text transition hover:bg-nestly-primary hover:text-[#14201c]"
                     >
                         Reserve
@@ -534,6 +537,7 @@ export default function HomePage() {
         useState("All stays");
 
     const [savedStays, setSavedStays] = useState([]);
+    const [selectedStayForHold, setSelectedStayForHold] = useState(null);
 
     // Filter stays based on selected category
     const visibleStays = useMemo(
@@ -638,6 +642,7 @@ export default function HomePage() {
                                     stay={stay}
                                     saved={savedStays.includes(stay.id)}
                                     onToggleSave={toggleSaved}
+                                    onReserve={setSelectedStayForHold}
                                 />
                             ))
                         ) : (
@@ -726,6 +731,13 @@ export default function HomePage() {
                     </div>
                 </div>
             </footer>
+
+            {selectedStayForHold && (
+                <BookingHoldModal
+                    stay={selectedStayForHold}
+                    onClose={() => setSelectedStayForHold(null)}
+                />
+            )}
         </main>
     );
 }
