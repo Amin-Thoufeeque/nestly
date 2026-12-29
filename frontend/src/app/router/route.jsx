@@ -17,6 +17,9 @@ const ResetPassword = lazy(() => import("../../features/auth/pages/ResetPassword
 // =========================
 const GuestLayout = lazy(() => import("../../features/guest/GuestLayout"));
 const HomePage = lazy(() => import("../../features/guest/home/pages/Home"));
+const GuestPropertyDetailPage = lazy(() =>
+    import("../../features/guest/properties/pages/PropertyDetailPage")
+);
 
 // =========================
 // OWNER
@@ -90,6 +93,10 @@ function AppRoutes() {
                     {/* Guest / User */}
                     <Route element={<GuestLayout />}>
                         <Route path="/home" element={<HomePage />} />
+                        <Route
+                            path="/properties/:propertyId"
+                            element={<GuestPropertyDetailPage />}
+                        />
                     </Route>
 
                     {/* Admin */}

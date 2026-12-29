@@ -1411,6 +1411,10 @@ class PropertyReapplySerializer(serializers.Serializer):
 # =========================================================
 
 
+from django.db.models import Q
+from django.utils import timezone
+from apps.bookings.models import BookingStatus
+
 class AvailabilityBlockReadSerializer(serializers.ModelSerializer):
 
     class Meta:
@@ -1429,10 +1433,31 @@ class PropertyDetailSerializer(PropertyReadSerializer):
         many=True,
         read_only=True,
     )
+    booked_dates = serializers.SerializerMethodField()
 
     class Meta(PropertyReadSerializer.Meta):
         fields = PropertyReadSerializer.Meta.fields + [
             "availability_blocks",
+            "booked_dates",
         ]
 
         read_only_fields = fields
+
+    def get_booked_dates(self, obj):
+        now = timezone.now()
+        bookings = (
+            obj.bookings.filter(
+                Q(status=BookingStatus.CONFIRMED)
+                | Q(status=BookingStatus.HOLD, hold_expires_at__gt=now)
+            )
+            .values("check_in_date", "check_out_date", "status")
+            .order_by("check_in_date")
+        )
+        return [
+            {
+                "check_in_date": booking["check_in_date"].isoformat(),
+                "check_out_date": booking["check_out_date"].isoformat(),
+                "status": booking["status"],
+            }
+            for booking in bookings
+        ]

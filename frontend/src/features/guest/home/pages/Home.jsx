@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
     ArrowRight,
     CalendarDays,
@@ -120,12 +121,14 @@ function StayCard({ stay, saved, onToggleSave, onReserve }) {
         <article className="group overflow-hidden rounded-[22px] border border-white/[0.05] bg-nestly-surface transition duration-300 hover:-translate-y-1 hover:border-white/10">
 
             <div className="relative h-52 overflow-hidden sm:h-48">
-                <img
-                    src={stay.image}
-                    alt={stay.name}
-                    className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                    loading="lazy"
-                />
+                <Link to={`/properties/${stay.id}`} className="block h-full w-full">
+                    <img
+                        src={stay.image}
+                        alt={stay.name}
+                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                        loading="lazy"
+                    />
+                </Link>
 
                 <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/10" />
 
@@ -152,9 +155,12 @@ function StayCard({ stay, saved, onToggleSave, onReserve }) {
 
             <div className="p-4">
                 <div className="flex items-start justify-between gap-3">
-                    <h3 className="font-grotesk text-base font-medium text-nestly-text">
+                    <Link
+                        to={`/properties/${stay.id}`}
+                        className="font-grotesk text-base font-medium text-nestly-text transition hover:text-nestly-amber"
+                    >
                         {stay.name}
-                    </h3>
+                    </Link>
 
                     <span className="shrink-0 text-xs text-nestly-amber">
                         ★ {stay.rating}

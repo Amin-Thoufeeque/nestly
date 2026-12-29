@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.test import TestCase
@@ -6,6 +7,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User, UserRole
+from apps.bookings.models import Booking, BookingStatus
 from apps.properties.models import (
     City,
     District,
@@ -153,3 +155,84 @@ class GuestPropertyListTests(TestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data["count"], 1)
         self.assertEqual(res.data["results"][0]["title"], "Approved Sanctuary 3")
+
+    def test_property_detail_returns_active_hold_and_confirmed_booked_dates(self):
+        guest = User.objects.create_user(
+            email="guest_detail@example.com",
+            name="Guest",
+            phone="8765432109",
+            password="StrongPassword1!",
+            role=UserRole.GUEST,
+            email_verified_at=timezone.now(),
+        )
+        prop = self.approved_props[0]
+        base = timezone.localdate() + timedelta(days=5)
+
+        # Active HOLD (should appear)
+        Booking.objects.create(
+            guest=guest,
+            property=prop,
+            owner=self.owner,
+            status=BookingStatus.HOLD,
+            check_in_date=base,
+            check_out_date=base + timedelta(days=2),
+            nights=2,
+            guest_count=2,
+            nightly_price_paise=450000,
+            total_amount_paise=900000,
+            property_title_snapshot=prop.title,
+            hold_expires_at=timezone.now() + timedelta(minutes=10),
+        )
+        # CONFIRMED (should appear)
+        Booking.objects.create(
+            guest=guest,
+            property=prop,
+            owner=self.owner,
+            status=BookingStatus.CONFIRMED,
+            check_in_date=base + timedelta(days=4),
+            check_out_date=base + timedelta(days=6),
+            nights=2,
+            guest_count=2,
+            nightly_price_paise=450000,
+            total_amount_paise=900000,
+            property_title_snapshot=prop.title,
+            hold_expires_at=timezone.now() + timedelta(minutes=10),
+            confirmed_at=timezone.now(),
+        )
+        # Overdue HOLD (should be excluded)
+        Booking.objects.create(
+            guest=guest,
+            property=prop,
+            owner=self.owner,
+            status=BookingStatus.HOLD,
+            check_in_date=base + timedelta(days=8),
+            check_out_date=base + timedelta(days=10),
+            nights=2,
+            guest_count=2,
+            nightly_price_paise=450000,
+            total_amount_paise=900000,
+            property_title_snapshot=prop.title,
+            hold_expires_at=timezone.now() - timedelta(minutes=1),
+        )
+        # CANCELLED (should be excluded)
+        Booking.objects.create(
+            guest=guest,
+            property=prop,
+            owner=self.owner,
+            status=BookingStatus.CANCELLED,
+            check_in_date=base + timedelta(days=12),
+            check_out_date=base + timedelta(days=14),
+            nights=2,
+            guest_count=2,
+            nightly_price_paise=450000,
+            total_amount_paise=900000,
+            property_title_snapshot=prop.title,
+            hold_expires_at=timezone.now() + timedelta(minutes=10),
+            cancelled_at=timezone.now(),
+        )
+
+        res = self.client.get(f"/api/properties/{prop.id}/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res.data["booked_dates"]), 2)
+        self.assertEqual(res.data["booked_dates"][0]["status"], BookingStatus.HOLD)
+        self.assertEqual(res.data["booked_dates"][1]["status"], BookingStatus.CONFIRMED)

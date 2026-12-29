@@ -18,3 +18,8 @@ export const getApprovedPropertiesApi = async ({
   const response = await api.get("/api/properties/public/", { params });
   return response.data;
 };
+
+export const getPropertyDetailApi = async (propertyId) => {
+  const response = await api.get(`/api/properties/${propertyId}/`);
+  return response.data;
+};
