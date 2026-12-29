@@ -12,7 +12,8 @@ from .views import (
     PropertyUpdateView,
     PropertyDeleteView,
     PropertyReapplyView,
-    PropertyDetailView
+    PropertyDetailView,
+    GuestPropertyListView,
 )
 
 urlpatterns = [
@@ -81,6 +82,11 @@ urlpatterns = [
         "<int:pk>/reapply/",
         PropertyReapplyView.as_view(),
         name="property-reapply",
+    ),
+    path(
+        "public/",
+        GuestPropertyListView.as_view(),
+        name="guest-property-list",
     ),
     path("<int:pk>/", PropertyDetailView.as_view(), name="property-detail"),
 ]

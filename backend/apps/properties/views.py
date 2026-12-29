@@ -21,9 +21,9 @@ from .models import (
 )
 from rest_framework.permissions import IsAdminUser
 from django.utils import timezone
-from .pagination import AdminPropertyPagination
-from .serializers import PropertyReadSerializer
-from .models import Property
+from django.db.models import Q
+from .pagination import AdminPropertyPagination, GuestPropertyPagination
+from .models import Property, PropertyOperationalStatus
 from rest_framework.parsers import MultiPartParser, FormParser
 from .models import Amenity
 
@@ -731,3 +731,43 @@ class PropertyDetailView(RetrieveAPIView):
             return property_obj
 
         raise NotFound("Property not found.")
+
+
+class GuestPropertyListView(ListAPIView):
+    serializer_class = PropertyReadSerializer
+    permission_classes = [AllowAny]
+    pagination_class = GuestPropertyPagination
+
+    def get_queryset(self):
+        queryset = (
+            Property.objects.filter(
+                operational_status=PropertyOperationalStatus.ACTIVE,
+                approval__status=PropertyApprovalStatus.APPROVED,
+                block__isnull=True,
+            )
+            .select_related(
+                "owner",
+                "city",
+                "city__district",
+                "city__district__state",
+                "approval",
+                "block",
+            )
+            .prefetch_related(
+                "photos",
+                "property_amenities__amenity",
+            )
+            .order_by("-created_at")
+        )
+
+        search = self.request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search)
+                | Q(locality__icontains=search)
+                | Q(city__name__icontains=search)
+                | Q(city__district__name__icontains=search)
+                | Q(city__district__state__name__icontains=search)
+            )
+
+        return queryset

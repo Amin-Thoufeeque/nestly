@@ -1,8 +1,10 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
     ArrowRight,
     CalendarDays,
+    ChevronLeft,
+    ChevronRight,
     Heart,
     MapPin,
     Search,
@@ -18,78 +20,34 @@ import {
 } from "lucide-react";
 
 import BookingHoldModal from "../../bookings/components/BookingHoldModal";
+import { getApprovedPropertiesApi } from "../api/guestPropertyApi";
 
-const categories = [
-    "All stays",
-    "Coastal cliffs",
-    "High alpine",
-    "Desert sanctuaries",
-    "Lakeside",
-    "Private events",
-];
+const PAGE_SIZE = 8;
+const FALLBACK_PROPERTY_IMAGE =
+    "https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1000&q=85";
 
-const stays = [
-    {
-        id: 1,
-        name: "The Obsidian Cliff",
-        region: "Big Sur coastline",
-        location: "California",
-        guests: "4 Guests",
-        suites: "2 Suites",
-        rating: "4.98",
-        reviews: 124,
-        price: "$850",
-        tags: ["Heated pool", "Hearth fireplace", "Ocean cliff"],
-        image:
-            "https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1000&q=85",
-        category: "Coastal cliffs",
-    },
-    {
-        id: 2,
-        name: "Timber Pavilion",
-        region: "Cascade Mountains",
-        location: "Washington",
-        guests: "6 Guests",
-        suites: "3 Suites",
-        rating: "4.95",
-        reviews: 88,
-        price: "$620",
-        tags: ["Cedar sauna", "Alpine panorama", "Hot tub"],
-        image:
-            "https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=1000&q=85",
-        category: "High alpine",
-    },
-    {
-        id: 3,
-        name: "Dune Mirage Soli",
-        region: "Mojave Highlands",
-        location: "Joshua Tree",
-        guests: "2 Guests",
-        suites: "1 Suite",
-        rating: "4.99",
-        reviews: 92,
-        price: "$540",
-        tags: ["Star-gazing roof", "Plunge pool", "Off-grid solar"],
-        image:
-            "https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1000&q=85",
-        category: "Desert sanctuaries",
-    },
-    {
-        id: 4,
-        name: "Fjord Glasshouse",
-        region: "Lofoten Archipelago",
-        location: "Norway",
-        guests: "4 Guests",
-        suites: "2 Suites",
-        rating: "4.97",
-        reviews: 140,
-        price: "$790",
-        tags: ["Aurora skylight", "Private pier", "Kayaks included"],
-        image:
-            "https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=1000&q=85",
-        category: "Lakeside",
-    },
-];
+function mapPropertyToStay(property) {
+    const photos = Array.isArray(property.photos) ? property.photos : [];
+    const coverPhoto = photos.find((photo) => photo.is_cover) || photos[0];
+    const amenities = Array.isArray(property.amenities) ? property.amenities : [];
+    const priceRupees = Math.round((property.price_per_night_paise || 0) / 100);
+
+    return {
+        id: property.id,
+        name: property.title,
+        region: property.locality || property.city_name || "Curated Retreat",
+        location:
+            [property.city_name, property.state_name].filter(Boolean).join(", ") ||
+            "India",
+        guests: `${property.max_guests} Guest${property.max_guests === 1 ? "" : "s"}`,
+        suites: `${property.bedrooms} Bedroom${property.bedrooms === 1 ? "" : "s"}`,
+        rating: property.avg_rating ? Number(property.avg_rating).toFixed(2) : "New",
+        reviews: property.review_count || 0,
+        price: `₹${priceRupees.toLocaleString("en-IN")}`,
+        tags: amenities.slice(0, 3).map((item) => item.name).filter(Boolean),
+        image: coverPhoto?.url || FALLBACK_PROPERTY_IMAGE,
+    };
+}
 
 const terrains = [
     {
@@ -282,10 +240,8 @@ function TerrainCard({ terrain }) {
 }
 
 // Search panel
-function SearchPanel() {
-    const [destination, setDestination] = useState(
-        "Big Sur Coast, California"
-    );
+function SearchPanel({ onSearch }) {
+    const [destination, setDestination] = useState("");
 
     const [dates, setDates] = useState(
         "Oct 14 — Oct 18 · 4 nights"
@@ -297,14 +253,7 @@ function SearchPanel() {
 
     const handleSearch = (event) => {
         event.preventDefault();
-
-        console.log({
-            destination,
-            dates,
-            guests,
-        });
-
-        // Connect your Django property search API here.
+        onSearch(destination);
     };
 
     return (
@@ -330,6 +279,7 @@ function SearchPanel() {
                         onChange={(event) =>
                             setDestination(event.target.value)
                         }
+                        placeholder="Search city, locality, or property..."
                         className="mt-1 w-full min-w-0 bg-transparent text-xs text-nestly-text outline-none placeholder:text-nestly-muted/40"
                         aria-label="Destination"
                     />
@@ -533,22 +483,66 @@ function Benefits() {
 
 // Main Nestly homepage
 export default function HomePage() {
-    const [activeCategory, setActiveCategory] =
-        useState("All stays");
+    const [properties, setProperties] = useState([]);
+    const [totalCount, setTotalCount] = useState(0);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [searchQuery, setSearchQuery] = useState("");
+    const [loadingProperties, setLoadingProperties] = useState(true);
+    const [propertiesError, setPropertiesError] = useState("");
+    const [reloadTick, setReloadTick] = useState(0);
 
     const [savedStays, setSavedStays] = useState([]);
     const [selectedStayForHold, setSelectedStayForHold] = useState(null);
 
-    // Filter stays based on selected category
-    const visibleStays = useMemo(
-        () =>
-            activeCategory === "All stays"
-                ? stays
-                : stays.filter(
-                    (stay) => stay.category === activeCategory
-                ),
-        [activeCategory]
-    );
+    const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+
+    useEffect(() => {
+        let active = true;
+
+        getApprovedPropertiesApi({
+            page: currentPage,
+            pageSize: PAGE_SIZE,
+            search: searchQuery,
+        })
+            .then((data) => {
+                if (!active) return;
+                const items = Array.isArray(data?.results) ? data.results : [];
+                setProperties(items.map(mapPropertyToStay));
+                setTotalCount(Number(data?.count || 0));
+                setPropertiesError("");
+            })
+            .catch(() => {
+                if (!active) return;
+                setProperties([]);
+                setTotalCount(0);
+                setPropertiesError(
+                    "Unable to load approved sanctuaries right now."
+                );
+            })
+            .finally(() => {
+                if (active) {
+                    setLoadingProperties(false);
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [currentPage, searchQuery, reloadTick]);
+
+    const handlePageChange = (nextPage) => {
+        if (nextPage < 1 || nextPage > totalPages || nextPage === currentPage) {
+            return;
+        }
+        setLoadingProperties(true);
+        setCurrentPage(nextPage);
+    };
+
+    const handleSearchSubmit = (query) => {
+        setLoadingProperties(true);
+        setCurrentPage(1);
+        setSearchQuery(query.trim());
+    };
 
     // Save / unsave properties
     const toggleSaved = (id) => {
@@ -602,7 +596,7 @@ export default function HomePage() {
                     {/* Search panel */}
 
                     <div className="mt-8 max-w-5xl">
-                        <SearchPanel />
+                        <SearchPanel onSearch={handleSearchSubmit} />
                     </div>
                 </div>
             </section>
@@ -623,20 +617,42 @@ export default function HomePage() {
                         title="Curated Sanctuaries"
                         description="Each retreat is individually verified for acoustic privacy, architectural integrity, and dark-sky wilderness."
                         action={
-                            <button
-                                type="button"
-                                className="inline-flex items-center gap-2 text-xs font-medium text-nestly-amber transition hover:text-white"
-                            >
-                                View all 140+ sanctuaries
-                                <ArrowRight size={14} />
-                            </button>
+                            totalCount > 0 ? (
+                                <span className="text-xs font-medium text-nestly-amber">
+                                    {totalCount} approved{" "}
+                                    {totalCount === 1 ? "sanctuary" : "sanctuaries"}
+                                </span>
+                            ) : null
                         }
                     />
 
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
-                        {visibleStays.length ? (
-                            visibleStays.map((stay) => (
+                        {loadingProperties ? (
+                            Array.from({ length: 4 }).map((_, index) => (
+                                <div
+                                    key={index}
+                                    className="h-[370px] animate-pulse rounded-[22px] border border-white/[0.05] bg-nestly-surface"
+                                />
+                            ))
+                        ) : propertiesError ? (
+                            <div className="col-span-full flex flex-col items-center gap-3 rounded-2xl border border-red-500/20 bg-red-500/5 p-8 text-center">
+                                <p className="text-sm text-red-300">
+                                    {propertiesError}
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setLoadingProperties(true);
+                                        setReloadTick((tick) => tick + 1);
+                                    }}
+                                    className="rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-nestly-text transition hover:bg-white/20"
+                                >
+                                    Retry
+                                </button>
+                            </div>
+                        ) : properties.length ? (
+                            properties.map((stay) => (
                                 <StayCard
                                     key={stay.id}
                                     stay={stay}
@@ -646,12 +662,87 @@ export default function HomePage() {
                                 />
                             ))
                         ) : (
-                            <p className="col-span-full rounded-2xl border border-white/[0.07] p-8 text-center text-sm text-nestly-muted/70">
-                                No stays in this category yet. Try another terrain.
-                            </p>
+                            <div className="col-span-full rounded-2xl border border-white/[0.07] p-8 text-center">
+                                <p className="text-sm text-nestly-muted/70">
+                                    {searchQuery
+                                        ? `No approved sanctuaries matched "${searchQuery}".`
+                                        : "No approved sanctuaries available yet."}
+                                </p>
+                                {searchQuery && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSearchSubmit("")}
+                                        className="mt-3 rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold text-nestly-amber transition hover:bg-white/20"
+                                    >
+                                        Clear search
+                                    </button>
+                                )}
+                            </div>
                         )}
 
                     </div>
+
+                    {!loadingProperties && !propertiesError && totalCount > 0 && (
+                        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.07] pt-6">
+                            <p className="text-xs text-nestly-muted/70">
+                                Showing{" "}
+                                <span className="font-semibold text-nestly-text">
+                                    {(currentPage - 1) * PAGE_SIZE + 1}
+                                </span>
+                                –
+                                <span className="font-semibold text-nestly-text">
+                                    {Math.min(currentPage * PAGE_SIZE, totalCount)}
+                                </span>{" "}
+                                of{" "}
+                                <span className="font-semibold text-nestly-text">
+                                    {totalCount}
+                                </span>{" "}
+                                sanctuaries
+                            </p>
+
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => handlePageChange(currentPage - 1)}
+                                    disabled={currentPage <= 1}
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-nestly-surface px-3.5 py-2 text-xs font-medium text-nestly-text transition hover:border-nestly-primary/60 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                    <ChevronLeft size={14} />
+                                    Previous
+                                </button>
+
+                                {Array.from({ length: totalPages }, (_, index) => index + 1).map(
+                                    (pageNum) => (
+                                        <button
+                                            key={pageNum}
+                                            type="button"
+                                            onClick={() => handlePageChange(pageNum)}
+                                            aria-current={
+                                                pageNum === currentPage ? "page" : undefined
+                                            }
+                                            className={`h-9 min-w-[36px] rounded-full px-3 text-xs font-semibold transition ${
+                                                pageNum === currentPage
+                                                    ? "bg-nestly-primary text-[#14201c]"
+                                                    : "border border-white/10 bg-nestly-surface text-nestly-muted hover:border-white/25 hover:text-white"
+                                            }`}
+                                        >
+                                            {pageNum}
+                                        </button>
+                                    )
+                                )}
+
+                                <button
+                                    type="button"
+                                    onClick={() => handlePageChange(currentPage + 1)}
+                                    disabled={currentPage >= totalPages}
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-nestly-surface px-3.5 py-2 text-xs font-medium text-nestly-text transition hover:border-nestly-primary/60 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                    Next
+                                    <ChevronRight size={14} />
+                                </button>
+                            </div>
+                        </div>
+                    )}
                 </section>
 
                 {/* TERRAIN AND REGION */}
