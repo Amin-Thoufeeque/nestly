@@ -5,6 +5,7 @@ import {
 } from "react";
 
 import { useNavigate } from "react-router-dom";
+import { useUser } from "../../../../app/provider/UserContext";
 
 import UsersTable from "../components/UsersTable";
 import UserPagination from "../components/UserPagination";
@@ -84,7 +85,7 @@ function CreateAdminButton({ handleCreate }) {
 
 
 
-function UserManagementHeader({ handleCreate }) {
+function UserManagementHeader({ handleCreate, canCreateAdmin }) {
   return (
     <div className="mb-5 flex items-center justify-between gap-4 sm:mb-7">
       <div>
@@ -102,7 +103,7 @@ function UserManagementHeader({ handleCreate }) {
       </div>
 
 
-      <CreateAdminButton handleCreate={handleCreate} />
+      {canCreateAdmin && <CreateAdminButton handleCreate={handleCreate} />}
 
 
     </div>
@@ -154,6 +155,7 @@ export default function UserManagement({
     useState(0);
 
   const navigate = useNavigate()
+  const { isSuperAdmin } = useUser();
   // ==========================================================
   // DEBOUNCED SEARCH
   // ==========================================================
@@ -343,7 +345,10 @@ export default function UserManagement({
       <main className="mx-auto w-full max-w-[1440px] px-3 pb-8 pt-6 sm:px-5 sm:pb-12 sm:pt-8 md:px-8 lg:px-12">
 
         {/* Header */}
-        <UserManagementHeader handleCreate={() => navigate("/admin/create-admin")} />
+        <UserManagementHeader
+          handleCreate={() => navigate("/admin/create-admin")}
+          canCreateAdmin={isSuperAdmin}
+        />
 
         {/* ==================================================
             FILTERS

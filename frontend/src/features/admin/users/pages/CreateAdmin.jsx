@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
+
+import { useUser } from "../../../../app/provider/UserContext";
 
 import AdminRegisterHeader from "../components/create-admin/AdminRegisterHeader";
 import AdminRegisterForm from "../components/create-admin/AdminRegisterForm";
@@ -8,11 +10,24 @@ import AdminRegisterIntro from "../components/create-admin/AdminRegisterIntro";
 import { createAdminApi } from "../api/createAdmin";
 
 export default function CreateAdminPage() {
+    const { isSuperAdmin, loading: authLoading } = useUser();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
 
     const navigate = useNavigate();
+
+    if (authLoading) {
+        return (
+            <main className="flex min-h-screen items-center justify-center bg-nestly-bg text-sm text-nestly-text">
+                Checking permissions...
+            </main>
+        );
+    }
+
+    if (!isSuperAdmin) {
+        return <Navigate to="/admin/users" replace />;
+    }
 
     const handleRegister = async (formData) => {
         setLoading(true);
@@ -23,11 +38,16 @@ export default function CreateAdminPage() {
             const response = await createAdminApi(formData);
 
             setSuccess(
-                response.message || "Administrator created successfully."
+                response.message || "Administrator created. Please verify email OTP."
             );
-            navigate(-1)
-            // Optional: redirect after successful creation
-            // navigate("/admin/users");
+            navigate("/verify-email", {
+                state: {
+                    email: response.user?.email || formData.email,
+                    fromAdminCreate: true,
+                    resendAvailableInSeconds:
+                        response.resend_available_in_seconds ?? 60,
+                },
+            });
 
         } catch (err) {
             console.error("Admin creation failed:", err.response?.data);

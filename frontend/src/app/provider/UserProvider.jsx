@@ -79,6 +79,7 @@ export function UserProvider({ children }) {
         () => ({
             user,
             role: user?.role || null,
+            isSuperAdmin: Boolean(user?.role === "ADMIN" && user?.is_super_admin),
             isAuthenticated: Boolean(user),
             loading,
             setUser,

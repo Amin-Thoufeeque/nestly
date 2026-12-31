@@ -29,6 +29,7 @@ const VerifyEmail = () => {
   const fromRegistration = verificationData.fromRegistration;
   const fromLogin = verificationData.fromLogin;
   const fromForgotPassword = verificationData.fromForgotPassword;
+  const fromAdminCreate = verificationData.fromAdminCreate;
 
   // Determine verification mode
   const isPasswordReset = Boolean(fromForgotPassword);
@@ -101,8 +102,18 @@ const VerifyEmail = () => {
         return;
       }
 
-      // REGISTRATION / LOGIN VERIFICATION FLOW
+      // REGISTRATION / LOGIN / ADMIN CREATE VERIFICATION FLOW
       setSuccess(data.message || "Email verified successfully.");
+
+      if (fromAdminCreate) {
+        navigate("/admin/users", {
+          replace: true,
+          state: {
+            successMessage: "Admin email verified successfully.",
+          },
+        });
+        return;
+      }
 
       navigate("/login", {
         replace: true,
@@ -115,6 +126,16 @@ const VerifyEmail = () => {
 
       // Already verified (normal email verification only)
       if (errorData?.code === "ALREADY_VERIFIED") {
+        if (fromAdminCreate) {
+          navigate("/admin/users", {
+            replace: true,
+            state: {
+              successMessage: "Admin email is already verified.",
+            },
+          });
+          return;
+        }
+
         navigate("/login", {
           replace: true,
           state: {
@@ -178,14 +199,14 @@ const VerifyEmail = () => {
     }
   };
 
-  // Return to login
+  // Return to login or admin users
   const handleBackToSignIn = () => {
-    navigate("/login", { replace: true });
+    navigate(fromAdminCreate ? "/admin/users" : "/login", { replace: true });
   };
 
   // Protect page
   if (
-    (!fromRegistration && !fromLogin && !fromForgotPassword) ||
+    (!fromRegistration && !fromLogin && !fromForgotPassword && !fromAdminCreate) ||
     !email
   ) {
     return <Navigate to="/login" replace />;
@@ -284,7 +305,7 @@ const VerifyEmail = () => {
             onClick={handleBackToSignIn}
             className="inline-flex min-h-[44px] items-center justify-center px-4 text-xs text-[#dac2b3] transition hover:text-white"
           >
-            ← Back to sign in
+            {fromAdminCreate ? "← Back to user management" : "← Back to sign in"}
           </button>
         </div>
 

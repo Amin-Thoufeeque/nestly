@@ -172,6 +172,10 @@ class UserSerializer(serializers.ModelSerializer):
     )
 
     has_password = serializers.SerializerMethodField()
+    is_super_admin = serializers.BooleanField(
+        source="is_superuser",
+        read_only=True,
+    )
 
     class Meta:
         model = User
@@ -181,6 +185,7 @@ class UserSerializer(serializers.ModelSerializer):
             "email",
             "phone",
             "role",
+            "is_super_admin",
             "profile_picture_url",
             "email_verified",
             "has_password",

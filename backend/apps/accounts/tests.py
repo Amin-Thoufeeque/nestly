@@ -4,10 +4,12 @@ from io import BytesIO
 from unittest.mock import MagicMock, patch
 
 from django.core import signing
-from django.test import SimpleTestCase, override_settings
-from rest_framework.test import APIRequestFactory
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient, APIRequestFactory
 
-from .models import OTPPurpose, UserRole
+from .models import OTPPurpose, User, UserRole
+from .serializers import UserSerializer
 from .services.google_auth_services import (
     GoogleAuthError,
     exchange_code_for_id_token,
@@ -320,3 +322,70 @@ class GoogleAuthViewTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.data["error"]["code"], "ACCOUNT_DISABLED")
+
+
+class SuperAdminCreateAdminTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.superadmin = User.objects.create_superuser(
+            email="superadmin@example.com",
+            name="Super Admin",
+            phone="9876543210",
+            password="StrongPassword1!",
+        )
+        self.regular_admin = User.objects.create_user(
+            email="regularadmin@example.com",
+            name="Regular Admin",
+            phone="9876543211",
+            password="StrongPassword1!",
+            role=UserRole.ADMIN,
+            is_super_admin=False,
+            email_verified_at=timezone.now(),
+        )
+        self.guest = User.objects.create_user(
+            email="guestuser@example.com",
+            name="Guest User",
+            phone="9876543212",
+            password="StrongPassword1!",
+            role=UserRole.GUEST,
+            email_verified_at=timezone.now(),
+        )
+
+    def test_user_serializer_exposes_is_super_admin(self):
+        self.assertTrue(UserSerializer(self.superadmin).data["is_super_admin"])
+        self.assertFalse(UserSerializer(self.regular_admin).data["is_super_admin"])
+        self.assertFalse(UserSerializer(self.guest).data["is_super_admin"])
+
+    @patch("apps.accounts.views.issue_email_otp")
+    def test_only_superadmin_can_create_admin(self, mock_issue_otp):
+        mock_issue_otp.return_value = {
+            "expires_in_seconds": 300,
+            "resend_available_in_seconds": 60,
+        }
+        payload = {
+            "name": "New Admin",
+            "email": "newadmin@example.com",
+            "phone": "9876543299",
+            "password": "StrongPassword1!",
+        }
+
+        self.client.force_authenticate(user=self.guest)
+        guest_res = self.client.post("/api/admin/create/", payload, format="json")
+        self.assertEqual(guest_res.status_code, 403)
+
+        self.client.force_authenticate(user=self.regular_admin)
+        admin_res = self.client.post("/api/admin/create/", payload, format="json")
+        self.assertEqual(admin_res.status_code, 403)
+
+        self.client.force_authenticate(user=self.superadmin)
+        super_res = self.client.post("/api/admin/create/", payload, format="json")
+        self.assertEqual(super_res.status_code, 201)
+        self.assertEqual(super_res.data["user"]["role"], UserRole.ADMIN)
+        self.assertFalse(super_res.data["user"]["email_verified"])
+        self.assertEqual(super_res.data["otp_expires_in_seconds"], 300)
+        self.assertEqual(super_res.data["resend_available_in_seconds"], 60)
+        mock_issue_otp.assert_called_once()
+        self.assertEqual(
+            mock_issue_otp.call_args.kwargs["purpose"],
+            OTPPurpose.EMAIL_VERIFICATION,
+        )

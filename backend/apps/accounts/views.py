@@ -261,9 +261,7 @@ class ResendOTPView(APIView):
         serializer.is_valid(raise_exception=True)
 
         email = serializer.validated_data["email"]
-        print(email)
         user = User.objects.filter(email__iexact=email).first()
-        print(user.email_verified_at)
         # Do not reveal whether an account exists or is already verified.
         if not user or user.email_verified_at:
             return Response(
@@ -739,11 +737,33 @@ class AdminCreateView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        user = serializer.save()
+        try:
+            with transaction.atomic():
+                user = serializer.save()
+                otp_data = issue_email_otp(
+                    user=user,
+                    purpose=OTPPurpose.EMAIL_VERIFICATION,
+                )
+        except OTPRateLimitError as exc:
+            return Response(
+                {
+                    "error": {
+                        "code": exc.code,
+                        "message": exc.message,
+                        "meta": {
+                            "retry_after_seconds": exc.retry_after
+                        },
+                    }
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
 
         return Response(
             {
-                "message": "Admin account created successfully.",
+                "message": (
+                    "Admin account created. We emailed a 6-digit code "
+                    "to verify the email address."
+                ),
                 "user": {
                     "id": user.id,
                     "name": user.name,
@@ -753,6 +773,10 @@ class AdminCreateView(generics.CreateAPIView):
                     "email_verified": user.is_email_verified,
                     "created_at": user.created_at,
                 },
+                "otp_expires_in_seconds": otp_data["expires_in_seconds"],
+                "resend_available_in_seconds": (
+                    otp_data["resend_available_in_seconds"]
+                ),
             },
             status=status.HTTP_201_CREATED,
         )
