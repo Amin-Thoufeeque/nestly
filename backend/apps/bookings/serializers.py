@@ -35,8 +35,10 @@ class BookingHoldSerializer(serializers.ModelSerializer):
             "nightly_price_paise",
             "total_amount_paise",
             "hold_expires_at",
+            "confirmed_at",
             "cancelled_at",
             "expired_at",
+            "refund_eligible",
             "created_at",
         ]
         read_only_fields = fields

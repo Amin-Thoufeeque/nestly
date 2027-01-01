@@ -1,7 +1,14 @@
 import { useState } from "react";
-import { AlertTriangle, Clock, ShieldCheck, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Clock,
+  LoaderCircle,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 
 import { useBookingHold } from "../hooks/useBookingHold";
+import { useRazorpayCheckout } from "../../payments/hooks/useRazorpayCheckout";
 
 function formatCountdown(totalSeconds) {
   const mins = Math.floor(totalSeconds / 60);
@@ -46,14 +53,32 @@ export default function BookingHoldModal({ stay, onClose }) {
     cancelling,
     error,
     startHold,
+    refreshHold,
     cancelHold,
     resetHoldState,
   } = useBookingHold();
+
+  const {
+    isBusy: paymentBusy,
+    paymentError,
+    statusMessage,
+    initiatePayment,
+    resetCheckoutError,
+  } = useRazorpayCheckout({
+    onConfirmed: () => {
+      resetHoldState();
+      onClose();
+    },
+    onHoldExpired: () => {
+      refreshHold();
+    },
+  });
 
   if (!stay) return null;
 
   const handleStartCheckout = async (e) => {
     e.preventDefault();
+    resetCheckoutError();
     await startHold({
       propertyId: stay.id,
       checkInDate,
@@ -63,10 +88,9 @@ export default function BookingHoldModal({ stay, onClose }) {
     });
   };
 
-  const handleCancelAndClose = async () => {
-    if (hold && hold.status === "HOLD" && !isExpired) {
-      await cancelHold();
-    }
+  const handleDismissModal = () => {
+    if (paymentBusy) return;
+    resetCheckoutError();
     resetHoldState();
     onClose();
   };
@@ -94,9 +118,10 @@ export default function BookingHoldModal({ stay, onClose }) {
 
           <button
             type="button"
-            onClick={handleCancelAndClose}
+            onClick={handleDismissModal}
+            disabled={paymentBusy}
             aria-label="Close reservation dialog"
-            className="rounded-full p-2 text-nestly-muted transition hover:bg-white/10 hover:text-white"
+            className="rounded-full p-2 text-nestly-muted transition hover:bg-white/10 hover:text-white disabled:opacity-40"
           >
             <X size={16} />
           </button>
@@ -229,6 +254,32 @@ export default function BookingHoldModal({ stay, onClose }) {
               </div>
             </div>
 
+            {!isExpired && hold.status === "HOLD" && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-nestly-muted">
+                <input
+                  type="checkbox"
+                  checked={policyAccepted}
+                  disabled={paymentBusy}
+                  onChange={(e) => {
+                    resetCheckoutError();
+                    setPolicyAccepted(e.target.checked);
+                  }}
+                  className="h-4 w-4 accent-[#e08337]"
+                />
+                I accept the Nestly cancellation policy.
+              </label>
+            )}
+
+            {statusMessage && (
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-xl border border-nestly-amber/30 bg-nestly-amber/10 p-3 text-xs text-nestly-amber"
+              >
+                <LoaderCircle size={15} className="shrink-0 animate-spin" />
+                <span>{statusMessage}</span>
+              </div>
+            )}
+
             {isExpired && (
               <p
                 role="alert"
@@ -239,12 +290,12 @@ export default function BookingHoldModal({ stay, onClose }) {
               </p>
             )}
 
-            {error && (
+            {(error || paymentError) && (
               <p
                 role="alert"
                 className="rounded-xl bg-red-500/10 p-3 text-xs text-red-300"
               >
-                {error}
+                {paymentError || error}
               </p>
             )}
 
@@ -253,26 +304,48 @@ export default function BookingHoldModal({ stay, onClose }) {
                 <>
                   <button
                     type="button"
-                    onClick={cancelHold}
-                    disabled={cancelling}
-                    className="flex h-11 flex-1 items-center justify-center rounded-full border border-white/15 text-xs font-semibold text-nestly-text transition hover:bg-white/10 disabled:opacity-50"
+                    onClick={() => {
+                      resetCheckoutError();
+                      cancelHold();
+                    }}
+                    disabled={cancelling || paymentBusy}
+                    className="flex h-11 flex-1 items-center justify-center rounded-full border border-white/15 text-xs font-semibold text-nestly-text transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {cancelling ? "Cancelling..." : "Cancel Hold"}
                   </button>
                   <button
                     type="button"
-                    disabled
-                    title="Payment integration will be connected in the next phase"
-                    className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-nestly-primary/80 text-xs font-bold text-[#17201c] opacity-80"
+                    onClick={() =>
+                      initiatePayment({
+                        bookingId: hold.id,
+                        propertyTitle: stay.name,
+                        policyAccepted,
+                        isHoldExpired: isExpired,
+                      })
+                    }
+                    disabled={paymentBusy || cancelling}
+                    className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-nestly-primary text-xs font-bold text-[#17201c] transition hover:bg-nestly-amber disabled:cursor-not-allowed disabled:opacity-55"
                   >
-                    <ShieldCheck size={14} />
-                    Proceed to Pay
+                    {paymentBusy ? (
+                      <>
+                        <LoaderCircle size={14} className="animate-spin" />
+                        Processing...
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck size={14} />
+                        Pay Now
+                      </>
+                    )}
                   </button>
                 </>
               ) : (
                 <button
                   type="button"
-                  onClick={resetHoldState}
+                  onClick={() => {
+                    resetCheckoutError();
+                    resetHoldState();
+                  }}
                   className="flex h-11 w-full items-center justify-center rounded-full bg-nestly-primary text-xs font-bold text-[#17201c] transition hover:bg-nestly-amber"
                 >
                   Try Another Hold

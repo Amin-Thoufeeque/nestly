@@ -57,19 +57,31 @@ class CancelBookingHoldView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, booking_id: int):
+        from apps.payments.services.refund_service import (
+            cancel_booking_with_refund_policy,
+        )
+
         try:
-            booking = cancel_booking_hold(
+            booking, refund = cancel_booking_with_refund_policy(
                 booking_id=booking_id,
                 user=request.user,
             )
         except BookingServiceError as exc:
             return _service_error_response(exc)
 
+        payload = {
+            "message": "Booking cancelled.",
+            "booking": BookingHoldSerializer(booking).data,
+        }
+        if refund is not None:
+            payload["refund"] = {
+                "id": refund.id,
+                "status": refund.status,
+                "amount_paise": int(refund.amount_paise),
+                "reason": refund.reason,
+            }
         return Response(
-            {
-                "message": "Booking hold cancelled.",
-                "booking": BookingHoldSerializer(booking).data,
-            },
+            payload,
             status=status.HTTP_200_OK,
         )
 

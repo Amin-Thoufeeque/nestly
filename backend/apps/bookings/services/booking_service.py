@@ -254,51 +254,17 @@ def create_booking_hold(
 
 def cancel_booking_hold(*, booking_id: int, user) -> Booking:
     """
-    Cancel an active HOLD booking owned by the authenticated guest,
-    release its Redis locks, and record a checkout failure.
+    Cancel an active HOLD or CONFIRMED booking owned by the authenticated guest.
+    - HOLD bookings release Redis locks and increment CheckoutLockout.
+    - CONFIRMED bookings apply the 72-hour before 10:00 AM IST refund & commission rules
+      without incrementing CheckoutLockout.
     """
-    if not user or not user.is_authenticated:
-        raise BookingPermissionError("Authentication is required.")
+    from apps.payments.services.refund_service import cancel_booking_with_refund_policy
 
-    now = timezone.now()
-    with transaction.atomic():
-        booking = (
-            Booking.objects.select_for_update()
-            .filter(id=booking_id)
-            .first()
-        )
-        if booking is None:
-            raise BookingNotFoundError()
-
-        if booking.guest_id != user.id:
-            raise BookingPermissionError("You can only cancel your own booking.")
-
-        if booking.status == BookingStatus.CANCELLED:
-            return booking
-
-        if booking.status != BookingStatus.HOLD:
-            raise InvalidBookingStateError(
-                "Only active checkout holds can be cancelled."
-            )
-
-        booking.status = BookingStatus.CANCELLED
-        booking.cancelled_at = now
-        booking.save(update_fields=["status", "cancelled_at", "updated_at"])
-
-        record_checkout_failure(user)
-
-        transaction.on_commit(
-            lambda b_prop=booking.property_id,
-            b_in=booking.check_in_date,
-            b_out=booking.check_out_date,
-            b_tok=str(booking.hold_token): release_hold_locks(
-                property_id=b_prop,
-                check_in_date=b_in,
-                check_out_date=b_out,
-                hold_token=b_tok,
-            )
-        )
-
+    booking, _ = cancel_booking_with_refund_policy(
+        booking_id=booking_id,
+        user=user,
+    )
     return booking
 
 

@@ -23,4 +23,5 @@ urlpatterns = [
     path("api/properties/", include("apps.properties.urls")),
     path("api/bookings/", include("apps.bookings.urls")),
     path("api/payments/", include("apps.payments.urls")),
+    path("api/owner/razorpay/", include("apps.payments.owner_urls")),
 ]

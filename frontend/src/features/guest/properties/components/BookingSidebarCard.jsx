@@ -1,7 +1,17 @@
-import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRight, Clock, ShieldCheck } from "lucide-react";
+import { useEffect } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Clock,
+  LoaderCircle,
+  ShieldCheck,
+} from "lucide-react";
 
+import { getBookingHoldApi } from "../../bookings/api/bookingApi";
 import { useBookingHold } from "../../bookings/hooks/useBookingHold";
+import { getBookingPaymentStatusApi } from "../../payments/api/paymentApi";
+import { useRazorpayCheckout } from "../../payments/hooks/useRazorpayCheckout";
 
 function formatInrFromPaise(paise) {
   return new Intl.NumberFormat("en-IN", {
@@ -29,6 +39,10 @@ export default function BookingSidebarCard({
   onChangePolicyAccepted,
   onHoldChanged,
 }) {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const holdIdParam = searchParams.get("hold");
+
   const {
     hold,
     remainingSeconds,
@@ -38,9 +52,81 @@ export default function BookingSidebarCard({
     cancelling,
     error,
     startHold,
+    refreshHold,
     cancelHold,
     resetHoldState,
+    hydrateHold,
   } = useBookingHold();
+
+  const {
+    isBusy: paymentBusy,
+    paymentError,
+    statusMessage,
+    initiatePayment,
+    pollPaymentOutcome,
+    resetCheckoutError,
+  } = useRazorpayCheckout({
+    onConfirmed: () => {
+      onHoldChanged?.();
+    },
+    onHoldExpired: () => {
+      refreshHold();
+      onHoldChanged?.();
+    },
+  });
+
+  // Recover active hold or pending payment verification across browser refresh via URL `?hold=<id>`
+  useEffect(() => {
+    if (!holdIdParam || hold?.id) return undefined;
+    const numericId = Number(holdIdParam);
+    if (!Number.isInteger(numericId) || numericId <= 0) return undefined;
+
+    let active = true;
+
+    Promise.all([
+      getBookingHoldApi(numericId),
+      getBookingPaymentStatusApi(numericId).catch(() => null),
+    ])
+      .then(([holdRes, paymentRes]) => {
+        if (!active) return;
+        const booking = holdRes?.booking;
+        if (!booking || booking.property_id !== property.id) {
+          return;
+        }
+
+        if (
+          booking.status === "CONFIRMED" ||
+          paymentRes?.booking_status === "CONFIRMED"
+        ) {
+          navigate(`/bookings/${booking.id}/confirmation`, { replace: true });
+          return;
+        }
+
+        if (booking.status === "HOLD") {
+          hydrateHold(booking);
+          if (
+            paymentRes?.payment_status === "AUTHORIZED" ||
+            paymentRes?.payment_status === "CAPTURED"
+          ) {
+            pollPaymentOutcome(booking.id);
+          }
+        }
+      })
+      .catch(() => {
+        // Ignore invalid/expired hold query param
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    hold?.id,
+    holdIdParam,
+    hydrateHold,
+    navigate,
+    pollPaymentOutcome,
+    property.id,
+  ]);
 
   const nights =
     checkInDate && checkOutDate && checkOutDate > checkInDate
@@ -56,6 +142,7 @@ export default function BookingSidebarCard({
     e.preventDefault();
     if (!checkInDate || !checkOutDate || nights <= 0) return;
 
+    resetCheckoutError();
     const booking = await startHold({
       propertyId: property.id,
       checkInDate,
@@ -64,8 +151,19 @@ export default function BookingSidebarCard({
       cancellationPolicyAccepted: policyAccepted,
     });
     if (booking) {
+      setSearchParams({ hold: String(booking.id) }, { replace: true });
       onHoldChanged?.();
     }
+  };
+
+  const handlePayClick = () => {
+    if (!hold?.id) return;
+    initiatePayment({
+      bookingId: hold.id,
+      propertyTitle: property.title,
+      policyAccepted,
+      isHoldExpired: isExpired,
+    });
   };
 
   return (
@@ -153,7 +251,7 @@ export default function BookingSidebarCard({
               onChange={(e) => onChangePolicyAccepted(e.target.checked)}
               className="h-4 w-4 accent-[#e08337]"
             />
-            Accept Nestly cancellation policy
+            Accept Nestly cancellation policy (full refund ≥ 72h before 10 AM IST check-in)
           </label>
 
           {error && (
@@ -253,6 +351,34 @@ export default function BookingSidebarCard({
             </div>
           </div>
 
+          {!isExpired && hold.status === "HOLD" && (
+            <label className="flex cursor-pointer items-start gap-2 text-[11px] leading-4 text-nestly-muted/85">
+              <input
+                type="checkbox"
+                checked={policyAccepted}
+                disabled={paymentBusy}
+                onChange={(e) => {
+                  resetCheckoutError();
+                  onChangePolicyAccepted(e.target.checked);
+                }}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#e08337]"
+              />
+              <span>
+                I accept the cancellation policy (100% refund up to 72 hours before 10:00 AM IST check-in; non-refundable thereafter).
+              </span>
+            </label>
+          )}
+
+          {statusMessage && (
+            <div
+              role="status"
+              className="flex items-center gap-2.5 rounded-xl border border-nestly-amber/30 bg-nestly-amber/10 p-3 text-xs text-nestly-amber"
+            >
+              <LoaderCircle size={15} className="shrink-0 animate-spin" />
+              <span>{statusMessage}</span>
+            </div>
+          )}
+
           {isExpired && (
             <p
               role="alert"
@@ -263,12 +389,12 @@ export default function BookingSidebarCard({
             </p>
           )}
 
-          {error && (
+          {(error || paymentError) && (
             <p
               role="alert"
               className="rounded-xl bg-red-500/10 p-3 text-xs text-red-300"
             >
-              {error}
+              {paymentError || error}
             </p>
           )}
 
@@ -278,30 +404,45 @@ export default function BookingSidebarCard({
                 <button
                   type="button"
                   onClick={async () => {
+                    resetCheckoutError();
                     const cancelled = await cancelHold();
                     if (cancelled) {
+                      setSearchParams({}, { replace: true });
                       onHoldChanged?.();
                     }
                   }}
-                  disabled={cancelling}
-                  className="flex h-11 flex-1 items-center justify-center rounded-full border border-white/15 text-xs font-semibold text-nestly-text transition hover:bg-white/10 disabled:opacity-50"
+                  disabled={cancelling || paymentBusy}
+                  className="flex h-11 flex-1 items-center justify-center rounded-full border border-white/15 text-xs font-semibold text-nestly-text transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {cancelling ? "Cancelling..." : "Cancel Hold"}
                 </button>
                 <button
                   type="button"
-                  disabled
-                  title="Payment integration coming next"
-                  className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#e08337]/80 text-xs font-bold text-[#17201c] opacity-85"
+                  onClick={handlePayClick}
+                  disabled={paymentBusy || cancelling}
+                  className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#e08337] text-xs font-bold text-[#17201c] shadow-[0_4px_18px_rgba(224,131,55,0.25)] transition hover:bg-[#ffb783] disabled:cursor-not-allowed disabled:opacity-55"
                 >
-                  <ShieldCheck size={14} />
-                  Checkout
+                  {paymentBusy ? (
+                    <>
+                      <LoaderCircle size={14} className="animate-spin" />
+                      Processing...
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck size={14} />
+                      Pay {formatInrFromPaise(hold.total_amount_paise)}
+                    </>
+                  )}
                 </button>
               </>
             ) : (
               <button
                 type="button"
-                onClick={resetHoldState}
+                onClick={() => {
+                  resetCheckoutError();
+                  resetHoldState();
+                  setSearchParams({}, { replace: true });
+                }}
                 className="flex h-11 w-full items-center justify-center rounded-full bg-[#e08337] text-xs font-bold text-[#17201c] transition hover:bg-[#ffb783]"
               >
                 Select Dates Again

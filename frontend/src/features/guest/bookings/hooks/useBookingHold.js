@@ -131,6 +131,13 @@ export function useBookingHold() {
     setError("");
   }, []);
 
+  const hydrateHold = useCallback((booking) => {
+    if (!booking) return;
+    setHold(booking);
+    setRemainingSeconds(computeRemainingSeconds(booking.hold_expires_at));
+    setError("");
+  }, []);
+
   const isExpired =
     Boolean(hold) &&
     (hold.status === "EXPIRED" ||
@@ -154,5 +161,6 @@ export function useBookingHold() {
     refreshHold,
     cancelHold,
     resetHoldState,
+    hydrateHold,
   };
 }

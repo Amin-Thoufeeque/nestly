@@ -20,6 +20,9 @@ const HomePage = lazy(() => import("../../features/guest/home/pages/Home"));
 const GuestPropertyDetailPage = lazy(() =>
     import("../../features/guest/properties/pages/PropertyDetailPage")
 );
+const BookingConfirmationPage = lazy(() =>
+    import("../../features/guest/bookings/pages/BookingConfirmationPage")
+);
 
 // =========================
 // OWNER
@@ -96,6 +99,10 @@ function AppRoutes() {
                         <Route
                             path="/properties/:propertyId"
                             element={<GuestPropertyDetailPage />}
+                        />
+                        <Route
+                            path="/bookings/:bookingId/confirmation"
+                            element={<BookingConfirmationPage />}
                         />
                     </Route>
 

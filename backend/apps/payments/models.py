@@ -195,6 +195,14 @@ class Payment(models.Model):
 
     amount_paise = models.PositiveBigIntegerField()
 
+    gateway_fee_paise = models.PositiveBigIntegerField(
+        default=0,
+    )
+
+    gateway_tax_paise = models.PositiveBigIntegerField(
+        default=0,
+    )
+
     method = models.CharField(
         max_length=50,
         blank=True,
@@ -585,6 +593,18 @@ class OwnerLinkedAccount(models.Model):
         unique=True,
         null=True,
         blank=True,
+    )
+
+    razorpay_stakeholder_id = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+    )
+
+    razorpay_product_id = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
     )
 
     status = models.CharField(

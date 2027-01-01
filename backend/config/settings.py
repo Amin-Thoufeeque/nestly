@@ -155,11 +155,15 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
+        "rest_framework.throttling.ScopedRateThrottle",
     ],
 
     "DEFAULT_THROTTLE_RATES": {
         "anon": "100/hour",
         "user": "1000/hour",
+        "payment_order": "30/minute",
+        "payment_verify": "30/minute",
+        "owner_onboard": "10/hour",
     },
 }
 
@@ -224,3 +228,16 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 60
 CELERY_TASK_SOFT_TIME_LIMIT = 45
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+
+# Razorpay settings
+RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID", default="")
+RAZORPAY_KEY_SECRET = env("RAZORPAY_KEY_SECRET", default="")
+RAZORPAY_WEBHOOK_SECRET = env("RAZORPAY_WEBHOOK_SECRET", default="")
+RAZORPAY_CONNECT_TIMEOUT_SECONDS = env.float(
+    "RAZORPAY_CONNECT_TIMEOUT_SECONDS",
+    default=3.05,
+)
+RAZORPAY_READ_TIMEOUT_SECONDS = env.float(
+    "RAZORPAY_READ_TIMEOUT_SECONDS",
+    default=10.0,
+)
